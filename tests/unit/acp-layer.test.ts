@@ -14,7 +14,6 @@ vi.mock("node:child_process", async (importOriginal) => ({
 import {
 	AcpAgentDriver,
 	AcpConnection,
-	AcpRpcError,
 	acpElicitationContent,
 	acpUserNote,
 	buildAcpPromptContent,
@@ -114,7 +113,6 @@ class TestAcpDriver extends AcpAgentDriver {
 		supportsAskUser: true,
 		nativeAskUser: true,
 		mcpTransport: "http",
-		systemPromptChannel: "turn-prefix",
 	};
 	customUpdates: Array<{ update: Record<string, any>; replaying: boolean }> = [];
 	customRequestHandler?: (

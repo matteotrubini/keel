@@ -207,7 +207,6 @@ export class CodexDriver extends BaseAgentDriver {
 		nativeAskUser: true,
 		supportsSubagents: true,
 		mcpTransport: "http",
-		systemPromptChannel: "turn-prefix",
 	};
 	private sessionId = "";
 	private model = "default";

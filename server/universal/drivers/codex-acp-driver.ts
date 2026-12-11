@@ -55,7 +55,6 @@ export class CodexAcpDriver extends AcpAgentDriver {
 		nativeAskUser: true,
 		supportsSubagents: true,
 		mcpTransport: "http",
-		systemPromptChannel: "turn-prefix",
 	};
 
 	private readonly catalog: CodexDriver;

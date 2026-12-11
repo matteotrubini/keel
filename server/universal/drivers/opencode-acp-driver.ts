@@ -156,7 +156,6 @@ export class OpenCodeAcpDriver extends AcpAgentDriver {
 		nativeAskUser: false,
 		supportsSubagents: true,
 		mcpTransport: "http",
-		systemPromptChannel: "turn-prefix",
 	};
 
 	private readonly discoveryStore?: CliModelDiscoveryStore;

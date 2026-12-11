@@ -2,9 +2,9 @@
  * 「注入进 prompt 的东西不是用户说的话」的单源口径。
  *
  * 生成方在宿主侧（`server/marker-service.ts#buildGuidance`、`server/claim-files-tool.ts#claimBriefingText`、
- * `server/universal/universal-attachments.ts#formatPromptWithSkills`）。没有系统提示词通道的引擎
- * （`systemPromptChannel: "turn-prefix"`，如 pi-acp / codex）只能把这几段挂在**用户消息正文**上，
- * 于是它们会跟着用户消息一起落进引擎自己的转录：
+ * `server/universal/universal-attachments.ts#formatPromptWithSkills`）。**没有系统提示词通道**的引擎
+ * （如 pi-acp / codex：适配器不广告 `sessionCapabilities.systemPrompt`）只能把这几段挂在
+ * **用户消息正文**上，于是它们会跟着用户消息一起落进引擎自己的转录：
  * - 引擎把「首条用户消息的头部」当会话标题（pi / pi-acp 就是截前 80 字符），标题就成了横幅本身；
  * - 首条消息、检索文本、导入正文里都混着一段不是人说的话。
  *

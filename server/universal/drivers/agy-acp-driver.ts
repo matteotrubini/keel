@@ -18,7 +18,6 @@ export class AgyAcpDriver extends AcpAgentDriver {
 		nativeAskUser: true,
 		supportsSubagents: true,
 		mcpTransport: "http",
-		systemPromptChannel: "turn-prefix",
 	};
 
 	private readonly catalog: AgyDriver;

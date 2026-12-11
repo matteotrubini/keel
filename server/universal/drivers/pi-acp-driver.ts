@@ -140,7 +140,6 @@ export class PiAcpDriver extends AcpAgentDriver {
 		supportsSubagents: false,
 		// 见类注释：MCP 由 pi 内置扩展读 `mcp.json`，不走 ACP。
 		mcpTransport: "none",
-		systemPromptChannel: "turn-prefix",
 	};
 
 	private readonly discoveryStore?: CliModelDiscoveryStore;

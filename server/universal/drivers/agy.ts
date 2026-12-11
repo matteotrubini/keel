@@ -181,7 +181,6 @@ export class AgyDriver extends BaseAgentDriver {
 		supportsAskUser: true,
 		supportsSubagents: true,
 		mcpTransport: "http",
-		systemPromptChannel: "turn-prefix",
 	};
 	private sessionId = "";
 	private model = "default";

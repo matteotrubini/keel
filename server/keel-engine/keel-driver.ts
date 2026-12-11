@@ -222,7 +222,6 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		nativeAskUser: true,
 		supportsSubagents: true,
 		mcpTransport: "none",
-		systemPromptChannel: "append-flag",
 	};
 	// 审批回执里的 `editedArgs` 由内核 approval 插件套到工具调用参数上。
 	readonly supportsApprovalEdit = true;

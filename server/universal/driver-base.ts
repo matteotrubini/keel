@@ -25,7 +25,6 @@ export interface AgentCapabilities {
 	 */
 	steerPreempts?: boolean;
 	mcpTransport?: "http" | "stdio" | "none";
-	systemPromptChannel?: "append-flag" | "turn-prefix" | "none";
 }
 
 /**
