@@ -15,7 +15,7 @@ import {
 	resolveProviderCredential,
 } from "../../model-resolver.js";
 import { startModelRewriteProxy, type ModelRewriteProxy } from "../acp/model-rewrite-proxy.js";
-import { CodexDriver, type CodexDriverOptions } from "./codex.js";
+import { CodexCatalog, type CodexCatalogOptions } from "./codex-catalog.js";
 
 const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 
@@ -24,7 +24,7 @@ const CODEX_ACP_INSTALL_PACKAGE = "@agentclientprotocol/codex-acp";
 const CODEX_ACP_PACKAGES = [CODEX_ACP_INSTALL_PACKAGE, "@zed-industries/codex-acp"] as const;
 const CODEX_ACP_INSTALL_HINT = `npm i -g ${CODEX_ACP_INSTALL_PACKAGE}`;
 
-export interface CodexAcpDriverOptions extends CodexDriverOptions {
+export interface CodexAcpDriverOptions extends CodexCatalogOptions {
 	/** Explicit path to the Codex ACP adapter binary (`codex-acp`). */
 	acpExecutablePath?: string;
 	/** Automatically install `@agentclientprotocol/codex-acp` via `npm i -g` when missing (default: true). */
@@ -57,7 +57,7 @@ export class CodexAcpDriver extends AcpAgentDriver {
 		mcpTransport: "http",
 	};
 
-	private readonly catalog: CodexDriver;
+	private readonly catalog: CodexCatalog;
 	private model = "default";
 	private thinkingLevel = "medium";
 	private activeProxy: ModelRewriteProxy | null = null;
@@ -67,7 +67,7 @@ export class CodexAcpDriver extends AcpAgentDriver {
 		private readonly options: CodexAcpDriverOptions = {},
 	) {
 		super(cwd, options);
-		this.catalog = new CodexDriver(cwd, options);
+		this.catalog = new CodexCatalog(cwd, options);
 	}
 
 	protected override get acpLabel(): string {
@@ -264,6 +264,5 @@ export class CodexAcpDriver extends AcpAgentDriver {
 	override async dispose(): Promise<void> {
 		await super.dispose();
 		await this.afterRunCleanup();
-		await this.catalog.dispose();
 	}
 }

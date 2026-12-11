@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CliModelDiscoveryStore } from "../../server/universal/cli-model-discovery.js";
-import { parseCodexModelsCache } from "../../server/universal/drivers/codex.js";
+import { parseCodexModelsCache } from "../../server/universal/drivers/codex-catalog.js";
 import { groupAgyModels } from "../../server/universal/drivers/agy.js";
 import { formatBadge } from "../../plugins/quota-watch/badge.mjs";
 import { collect as collectAgyQuota } from "../../plugins/quota-watch/providers/agy.mjs";

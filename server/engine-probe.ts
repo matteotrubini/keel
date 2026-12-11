@@ -4,7 +4,7 @@ import { VERSION } from "@earendil-works/pi-coding-agent";
 import { runProcess } from "./run-process.js";
 import type { EngineStatus } from "./protocol.js";
 import { probeClaudeCode } from "./universal/drivers/claude-catalog.js";
-import { probeCodex } from "./universal/drivers/codex.js";
+import { probeCodex } from "./universal/drivers/codex-catalog.js";
 import { probeAgy } from "./universal/drivers/agy.js";
 import { probeOpenCode } from "./universal/drivers/opencode-acp-driver.js";
 import { probeDsh } from "./universal/drivers/dsh-acp-driver.js";

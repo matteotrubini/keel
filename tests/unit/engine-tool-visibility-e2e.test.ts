@@ -9,7 +9,7 @@ import { UniversalSessionStore, UniversalSession, BaseAgentDriver } from "../../
 import type { AgentCapabilities, AgentEventSink, InternalMcpEndpoint } from "../../server/universal/driver-base.js";
 import { internalMcpRegistry } from "../../server/universal/internal-mcp.js";
 import { ClaudeAcpDriver } from "../../server/universal/drivers/claude-acp-driver.js";
-import { CodexDriver } from "../../server/universal/drivers/codex.js";
+import { CodexAcpDriver } from "../../server/universal/drivers/codex-acp-driver.js";
 import { DurableAgentDriver } from "../../server/durable/durable-driver.js";
 import type { ServerMessage } from "../../server/protocol.js";
 import { createCoreStateStore } from "../../server/core-state-adapter.js";
@@ -210,7 +210,7 @@ describe("多引擎设置工具可见性端到端测试 (pi / claude / codex / d
 				engine === "claude"
 					? new ClaudeAcpDriver(dir).capabilities
 					: engine === "codex"
-						? new CodexDriver(dir).capabilities
+						? new CodexAcpDriver(dir).capabilities
 						: new DurableAgentDriver(dir, { dataDir: dir }).capabilities;
 			expect(realCap.mcpTransport).toBe("http");
 

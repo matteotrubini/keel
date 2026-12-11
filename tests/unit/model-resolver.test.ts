@@ -28,7 +28,7 @@ import {
 	listCustomModelsFromConfig,
 } from "../../server/model-resolver.js";
 import { listClaudeModels } from "../../server/universal/drivers/claude-catalog.js";
-import { CodexDriver } from "../../server/universal/drivers/codex.js";
+import { CodexCatalog } from "../../server/universal/drivers/codex-catalog.js";
 import { ModelAdminService } from "../../server/model-admin.js";
 
 describe("model-resolver", () => {
@@ -343,7 +343,7 @@ describe("model-resolver", () => {
 		});
 	});
 
-	describe("CodexDriver models_cache.json 缓存", () => {
+	describe("Codex 目录 models_cache.json 缓存", () => {
 		it("models_cache.json 未变更时 listModels 命中缓存，更新后自动失效", async () => {
 			const codexHome = mkdtempSync(join(tmpdir(), "pi-codex-cache-test-"));
 			const prevCodexHome = process.env.CODEX_HOME;
@@ -361,7 +361,7 @@ describe("model-resolver", () => {
 				"utf8",
 			);
 
-			const driver = new CodexDriver(testAgentDir);
+			const driver = new CodexCatalog(testAgentDir);
 			fsTracker.trackReadFileSync = true;
 			fsTracker.readFileSyncCalls = 0;
 			try {

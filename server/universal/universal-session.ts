@@ -76,7 +76,7 @@ import {
 } from "./subagent-spawn-plan.js";
 import { probeClaudeCode } from "./drivers/claude-catalog.js";
 import { hasClaudeAcpAdapter } from "./drivers/claude-acp-driver.js";
-import { CodexDriver, probeCodex } from "./drivers/codex.js";
+import { probeCodex } from "./drivers/codex-catalog.js";
 import type { UniversalSessionStore } from "./session-store.js";
 import type { UniversalConversation, UniversalConversationStats } from "./universal-types.js";
 import {
@@ -754,7 +754,8 @@ export class UniversalSession implements DispatchSession {
 			this.stateStore.remember(this.clientId, this.cwd, { promote: false, clearTombstone: false });
 		}
 
-		if (this.driver instanceof CodexDriver) {
+		// 判据是引擎身份，不是类：codex 引擎跑 ACP 驱动，`instanceof` 那套已随传输删除。
+		if (this.engine === "codex") {
 			void probeCodex()
 				.then((probe) => {
 					if (!probe.available && !this.disposed)
