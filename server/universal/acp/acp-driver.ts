@@ -19,7 +19,7 @@ import { spawnChildPiped } from "../../spawn-child.js";
 import { collectEnabledMcpServers, withInternalMcpServer } from "../engine-mcp.js";
 import { isHostOwnedSlashCommand } from "../host-slash-commands.js";
 import { AcpConnection, AcpRpcError, DEFAULT_CLIENT_CAPABILITIES } from "./connection.js";
-import { AcpSessionSlot, type AcpSessionOrigin } from "./acp-session-slot.js";
+import { AcpSessionSlot, type AcpSessionOrigin, type AcpSessionReleaseReason } from "./acp-session-slot.js";
 import {
 	acpCompactionSummaryText,
 	acpElicitationContent,
@@ -68,6 +68,16 @@ const ACP_STEER_METHOD = "_session/steering";
  */
 const SESSION_LOAD_TIMEOUT_MS = 120_000;
 
+/**
+ * 连接跨轮保活的空闲上限。
+ *
+ * 回合**干净收场**后连接再活这么久，下一句话不用重新起进程、`initialize`、协商会话。
+ * 实测这一跳在没有复用时是 2.0–2.8s（`claude-agent-acp` v0.113，Windows）；
+ * 120s 足够覆盖一次「读完回复再追问」，又不至于让每个刚聊过的对话都常驻一个适配器 + CLI 进程。
+ * 超过就关：一句话都没说的对话不该占着引擎进程。
+ */
+const GENERATION_IDLE_MS = 120_000;
+
 export interface AcpUpdateContext {
 	readonly sessionId: string;
 	readonly replaying: boolean;
@@ -90,6 +100,8 @@ interface ActiveAcpRun {
 	slot: AcpSessionSlot;
 	done: Promise<void>;
 	cancelled: boolean;
+	/** 这一轮以错误收场：连接不可信，整代随之关闭（干净收场则留着给下一轮）。 */
+	failed?: boolean;
 	stopped?: Promise<void>;
 	pendingApprovals: Map<string, PendingApprovalEntry>;
 }
@@ -176,6 +188,24 @@ function subagentMessageFromUpdate(update: Record<string, any>, replaying: boole
 	if (typeof update.senderMessageId === "string") message.senderMessageId = update.senderMessageId;
 	if (typeof update.recipientMessageId === "string") message.recipientMessageId = update.recipientMessageId;
 	return message;
+}
+
+/**
+ * 适配器广告了 `sessionCapabilities.systemPrompt` —— 按 ACP v1 schema，**广告存在即支持 `append`**
+ * （`mode` 只列额外模式，`append` 没有单独条目），而且只有广告了才允许发 `systemPrompt` 参数。
+ */
+function supportsSessionSystemPrompt(initResult: AcpInitializeResult): boolean {
+	const caps = initResult.agentCapabilities as Record<string, any> | undefined;
+	const sessionCaps = caps?.sessionCapabilities ?? caps?.session_caps;
+	const systemPrompt = sessionCaps?.systemPrompt;
+	return Boolean(systemPrompt && typeof systemPrompt === "object");
+}
+
+/** 把宿主提示词挂到 `session/new|load|resume` 的参数上；空串不加字段（空的 `content` 会被适配器拒）。 */
+function withSessionSystemPrompt(params: Record<string, unknown>, appendix: string): Record<string, unknown> {
+	const text = appendix.trim();
+	if (!text) return params;
+	return { ...params, systemPrompt: { mode: "append", content: [{ type: "text", text }] } };
 }
 
 interface AcpToolCallTarget {
@@ -363,6 +393,20 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 	private active?: ActiveAcpRun;
 	/** Connection/session/child ownership for the current (and next) ACP connection. */
 	private readonly slot = new AcpSessionSlot();
+	/**
+	 * 这一代协商出来的事实（`initialize` 广告 + 会话响应）。
+	 * 跨轮复用时靠它重现“不重开会话”的那部分：模型/权限档要靠 `configureSession` 重新落一次，
+	 * 系统提示词通道要看广告。一代结束就清空（`closeGeneration`）。
+	 */
+	private generation: {
+		initResult: AcpInitializeResult;
+		sessionResult: Record<string, any>;
+		viaSessionSystemPrompt: boolean;
+	} | null = null;
+	/** 空闲保活计时器：干净收场后 arm，下一轮开始时 clear（见 `GENERATION_IDLE_MS`）。 */
+	private idleTimer: ReturnType<typeof setTimeout> | null = null;
+	/** 这一代还欠一次 per-generation 清理（`afterRunCleanup`）；关代时只能跑一次。 */
+	private needsRunCleanup = false;
 	private nativeSlashCommands: AcpAvailableCommand[] = [];
 	private slashCommandsChanged = false;
 	/**
@@ -753,10 +797,10 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		if (this.active) throw new Error(`${this.name} is already running`);
 		// 新的一次呈报：上一代遗留的停止请求只属于它自己，不能连坐这一代。
 		this.abortRequested = false;
-		// The previous turn may still be closing (the host starts queued prompts from
-		// `onTurnComplete`, before that turn's `finally`). The slot owns the generation:
-		// wait for it to settle instead of racing `beginOpen()`. No barrier = closed, and
-		// the spawn below stays synchronous.
+		this.clearIdleRelease();
+		// The previous turn may still be closing (an aborted/errored turn retires the whole
+		// generation). The slot owns it: wait for the close instead of racing `beginOpen()`.
+		// No barrier = nothing closing, and the spawn below stays synchronous.
 		const closeBarrier = this.slot.closeBarrier();
 		if (closeBarrier) await closeBarrier;
 		// 等上一轮收场可能要几秒（连接 stop 有 grace）。等待期间来的停止请求必须在**起进程之前**生效，
@@ -764,24 +808,33 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		if (this.stoppedBeforeStart(sink)) return;
 
 		const cwd = this.cwd;
-
-		// 首次缺适配器时这里是 `npm i -g`（最长 180s），同样要能被停止。
-		const launch = this.resolveLaunchAsync ? await this.resolveLaunchAsync(cwd) : this.resolveLaunch(cwd);
-		if (this.stoppedBeforeStart(sink)) return;
-		// 先占住这一代再起进程：反过来的话，等适配器解析/安装的窗口里历史重放把槽拿走时，
-		// `beginOpen()` 会在 `spawn` 之后抛错，刚起的子进程没人收（stdin 不关，永不退出）。
-		if (!this.claimGeneration("fresh")) throw new Error(`${this.name} is already running`);
-		let spawned: ReturnType<typeof spawnChildPiped>;
-		try {
-			spawned = spawnChildPiped({
-				cmd: launch.file,
-				args: launch.args,
-				cwd,
-				...(launch.env ? { env: launch.env } : {}),
-			});
-		} catch (error) {
-			await this.slot.release("superseded", async () => {});
-			throw error;
+		// 上一轮干净收场的话，这一代还活着：直接接着说，不起进程、不重放历史；
+		// 复用路径什么都不做，连接与槽留在 `idle`（`beginPrompt()` 统一在 prompt 循环前调）。
+		// 活儿的判据只有 `slot.state === "idle"` + 同一个会话 id（唯一状态位在槽里，不复写一份）。
+		const reused = this.reusableConnection();
+		let spawned: ReturnType<typeof spawnChildPiped> | null = null;
+		if (!reused) {
+			// 上一代还在 idle 但不可复用（换了对话的 sessionId、或进程在空闲期死了）：先收干净再开新的。
+			if (this.slot.state !== "closed") await this.closeGeneration("superseded");
+			// 首次缺适配器时这里是 `npm i -g`（最长 180s），同样要能被停止。
+			const launch = this.resolveLaunchAsync ? await this.resolveLaunchAsync(cwd) : this.resolveLaunch(cwd);
+			if (this.stoppedBeforeStart(sink)) return;
+			// 先占住这一代再起进程：反过来的话，等适配器解析/安装的窗口里历史重放把槽拿走时，
+			// `beginOpen()` 会在 `spawn` 之后抛错，刚起的子进程没人收（stdin 不关，永不退出）。
+			if (!this.claimGeneration("fresh")) throw new Error(`${this.name} is already running`);
+			try {
+				spawned = spawnChildPiped({
+					cmd: launch.file,
+					args: launch.args,
+					cwd,
+					...(launch.env ? { env: launch.env } : {}),
+				});
+			} catch (error) {
+				await this.slot.release("superseded", async () => {});
+				throw error;
+			}
+			// 这一代欠一次 per-generation 清理（codex 的 model-rewrite 代理就在这层）。
+			this.needsRunCleanup = true;
 		}
 
 		let finish!: () => void;
@@ -932,21 +985,16 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		const slot = this.slot;
 		slot.sessionId ||= this.sessionId;
 
-		const noteSession = (sessionId: unknown) => {
-			if (typeof sessionId !== "string" || !sessionId || this.sessionId === sessionId) return;
-			this.sessionId = sessionId;
-			slot.sessionId = sessionId;
-			sink.onSessionStarted?.(sessionId);
-		};
-
 		const finishTurn = (error?: Error) => {
 			if (settled) return;
 			settled = true;
 			slot.endPrompt();
-			// Sealed before `onTurnComplete`: the host drains its queued prompt from that
-			// callback, i.e. before this run's `finally` closes the connection. The next
-			// turn waits on the slot instead of seeing "idle but not closed yet".
-			slot.seal();
+			// 只有「这一代要走了」才封口：封口会把下一轮拦在 `closeBarrier()` 上等一次关闭。
+			// 干净收场不关连接（下一轮直接复用），所以也不能封。
+			if (run.cancelled || error) {
+				run.failed = Boolean(error);
+				slot.seal();
+			}
 			if (this.active === run) this.active = undefined;
 			try {
 				if (run.cancelled) return;
@@ -1056,93 +1104,48 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 			throw new AcpRpcError(`Unsupported ${this.acpLabel} request: ${request.method}`, -32601);
 		};
 
-		const connection = new AcpConnection(
-			spawned.child,
-			spawned,
-			this.acpLabel,
-			({ method, params }) => {
-				if (run.cancelled || settled || method !== "session/update") return;
-				this.routeSessionUpdate(params, {
-					sink,
-					rootSessionId: () => run.slot.sessionId,
-					replaying: () => replaying,
-					promptIssued: () => promptIssued,
-					tools,
-					usage: usageAccumulator,
-				});
-			},
-			handleRequest,
-		);
-		run.slot.attachConnection(connection);
+		/** 本回合已经收到过任何 `session/update`：判「换一代重发是否安全」的唯一依据。 */
+		let sawUpdate = false;
+		const onNotification = ({ method, params }: { method: string; params: any }) => {
+			if (run.cancelled || settled || method !== "session/update") return;
+			sawUpdate = true;
+			this.routeSessionUpdate(params, {
+				sink,
+				rootSessionId: () => run.slot.sessionId,
+				replaying: () => replaying,
+				promptIssued: () => promptIssued,
+				tools,
+				usage: usageAccumulator,
+			});
+		};
+		// 复用时这里就是上一代那条活连接；新建时是刚 spawn 的那条（随后 attach）。
+		let connection =
+			this.slot.connection ?? new AcpConnection(spawned!.child, spawned!, this.acpLabel, onNotification, handleRequest);
+		// 连接跨轮保活，“谁在听”每轮重绑：旧一轮的 sink 收场后不准再收到任何一帧。
+		connection.rebind(onNotification, handleRequest);
+		if (!reused) run.slot.attachConnection(connection);
 
 		try {
-			const initResult = await connection.initialize(this.getInitializeOptions());
-			this.noteSteeringSupport(initResult);
-			await this.beforeSessionOpen(connection, initResult);
-			const mcpServers = this.mcpServersForAgent(this.getMcpServers(cwd), initResult);
-			const sessionParams = this.getSessionParams(cwd, mcpServers);
-			const caps = initResult.agentCapabilities;
-			const sessionCaps = caps?.sessionCapabilities ?? caps?.session_capabilities;
-			const canLoadSession =
-				this.loadSupported === false
-					? false
-					: caps?.loadSession === true || (caps?.loadSession !== false && !sessionCaps?.resume);
-			const canResumeSession = Boolean(sessionCaps?.resume);
-			// A new engine session or a load both discard the host-side child state: the load
-			// replays children parent-first, and a new session has none.
-			sink.onSubagentReset?.();
-			let sessionResult: Record<string, any> | undefined;
-			if (this.sessionId && canLoadSession) {
-				slot.origin = "replayed";
-				replaying = true;
-				try {
-					sessionResult = (await connection.request(
-						"session/load",
-						{ ...sessionParams, sessionId: this.sessionId },
-						SESSION_LOAD_TIMEOUT_MS,
-					)) ?? { sessionId: this.sessionId };
-				} catch (err) {
-					// 任何失败都回落，不是只有 `-32601`：适配器升级、会话文件被清、换机恢复都会让存量
-					// `sessionId` 失效，一次失败就让这个对话永久不可用是不能接受的。
-					// 只有「方法不存在」是二进制级事实，记下来供后续回合与重放复用（单向）。
-					if (err instanceof AcpRpcError && err.code === -32601) this.loadSupported = false;
-					// 失败的 load 可能已经重放过一部分子行；降级到新建前先把宿主侧清干净。
-					sink.onSubagentReset?.();
-				} finally {
-					replaying = false;
-				}
-			}
-			if (!sessionResult && this.sessionId && canResumeSession) {
-				slot.origin = "reused";
-				try {
-					sessionResult = (await connection.request("session/resume", {
-						...sessionParams,
-						sessionId: this.sessionId,
-					})) ?? { sessionId: this.sessionId };
-				} catch {
-					// resume 也失效：降到 session/new，绝不让一轮卡在「引擎会话已经不存在」。
-					sessionResult = undefined;
-				}
-			}
-			if (!sessionResult) {
-				slot.origin = "fresh";
-				sessionResult = (await connection.request("session/new", sessionParams)) ?? {};
-			}
-			run.slot.sessionId = String(sessionResult.sessionId ?? run.slot.sessionId);
-			noteSession(run.slot.sessionId);
-			slot.opened(run.slot.sessionId);
-			this.onSessionInitialized(initResult, sessionResult);
-			await this.configureSession(connection, run.slot.sessionId, initResult, sessionResult);
+			if (!reused)
+				await this.openGeneration(connection, sink, (value) => {
+					replaying = value;
+				});
+			const generation = this.generation;
+			if (!generation) throw new Error(`${this.acpLabel} generation closed before the prompt`);
+			// 每轮都过一遍：模型/权限档/思考档可能在两轮之间被改过，而复用的连接不会重开会话。
+			await this.configureSession(connection, run.slot.sessionId, generation.initResult, generation.sessionResult);
 
-			// 附录只在引擎会话**没有历史**时才有意义，而「这一轮到底是新会话还是接续」到刚刚才确定
-			// （load / resume 都可能失败回落 session/new）。提前按 this.sessionId 猜的话，一次失败的 load
-			// 就会让宿主提示词整段丢掉——并且此后每一轮都丢（id 已经被新会话盖掉了）。
+			// 附录只在引擎会话**没有历史**时才有意义：「这一轮刚开了个新会话」才需要补发。
+			// 判据不能只看 `slot.origin`：复用的连接里 `origin` 还是上一轮那个 `fresh`，但引擎早就
+			// 有这一整个对话的历史了。
+			const openedFresh = !reused && slot.origin === "fresh";
 			let nextPromptContent: AcpContentBlock[] | null = buildAcpPromptContent(prompt, attachments, {
-				systemPromptAppendix: this.systemPromptAppendix,
-				hasExistingSession: slot.origin !== "fresh",
+				systemPromptAppendix: generation.viaSessionSystemPrompt ? "" : this.systemPromptAppendix,
+				hasExistingSession: !openedFresh,
 				driverLabel: this.name,
 			});
 			let lastStopReason: string | undefined;
+			let retried = false;
 			slot.beginPrompt();
 			while (nextPromptContent && !run.cancelled && !settled) {
 				promptInFlight = true;
@@ -1155,6 +1158,31 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 							{ sessionId: run.slot.sessionId, prompt: nextPromptContent },
 							0,
 						)) ?? {};
+				} catch (error) {
+					// 复用的连接可能在空闲期死掉（适配器还在、它下面的 CLI 退出 / 会话被清）：
+					// `session/prompt` 会立刻失败。这一轮一个 update 都没产出，意味着 prompt 根本没进去，
+					// 所以退掉这一代重发一次是安全的——不重发的话用户拿到一条自己修不好的错误。
+					// 参数错 / 方法不存在是确定性失败，原样上抛，不拿重试掩盖。
+					const retryable =
+						reused &&
+						!retried &&
+						!sawUpdate &&
+						!run.cancelled &&
+						!settled &&
+						!(error instanceof AcpRpcError && (error.code === -32601 || error.code === -32602));
+					if (!retryable) throw error;
+					retried = true;
+					// 新一代还没发过 prompt：启动横幅仍按「开题前」处理。
+					promptIssued = false;
+					connection = await this.replaceGeneration(
+						{ onNotification, onRequest: handleRequest },
+						(value) => {
+							replaying = value;
+						},
+						sink,
+					);
+					slot.beginPrompt();
+					continue;
 				} finally {
 					promptInFlight = false;
 				}
@@ -1187,8 +1215,100 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 			finishTurn(error instanceof Error ? error : new Error(String(error)));
 		} finally {
 			await this.stopRun(run);
-			await this.afterRunCleanup().catch(() => undefined);
 		}
+	}
+
+	/**
+	 * 打开这一代：`initialize` → 会话协商（load / resume / new）→ 槽进 `idle`。
+	 *
+	 * 只在没有可复用连接时调用：会话协商是“一代一次”的事实，不是“一轮一次”。
+	 * `setReplaying` 把 load 的重放窗口交给本轮路由（重放帧不落根转录）。
+	 */
+	private async openGeneration(
+		connection: AcpConnection,
+		sink: AgentEventSink,
+		setReplaying: (value: boolean) => void,
+	): Promise<void> {
+		const slot = this.slot;
+		const cwd = this.cwd;
+		const initResult = await connection.initialize(this.getInitializeOptions());
+		this.noteSteeringSupport(initResult);
+		await this.beforeSessionOpen(connection, initResult);
+		const mcpServers = this.mcpServersForAgent(this.getMcpServers(cwd), initResult);
+		// 适配器广告了会话级系统提示词通道时，宿主提示词走系统位（`append`），不再拼进第一条用户消息：
+		// 拼进用户消息会变成会话标题，并且在 load 降到 session/new 时被塞进对话中间。
+		// 没广告的适配器照旧走 turn-prefix（`buildAcpPromptContent`），行为不变。
+		const viaSessionSystemPrompt = Boolean(this.systemPromptAppendix.trim()) && supportsSessionSystemPrompt(initResult);
+		const sessionParams = withSessionSystemPrompt(
+			this.getSessionParams(cwd, mcpServers),
+			viaSessionSystemPrompt ? this.systemPromptAppendix : "",
+		);
+		const caps = initResult.agentCapabilities;
+		const sessionCaps = caps?.sessionCapabilities ?? caps?.session_capabilities;
+		const canLoadSession =
+			this.loadSupported === false
+				? false
+				: caps?.loadSession === true || (caps?.loadSession !== false && !sessionCaps?.resume);
+		const canResumeSession = Boolean(sessionCaps?.resume);
+		// A new engine session or a load both discard the host-side child state: the load
+		// replays children parent-first, and a new session has none.
+		sink.onSubagentReset?.();
+		let sessionResult: Record<string, any> | undefined;
+		if (this.sessionId && canLoadSession) {
+			slot.origin = "replayed";
+			setReplaying(true);
+			try {
+				sessionResult = (await connection.request(
+					"session/load",
+					{ ...sessionParams, sessionId: this.sessionId },
+					SESSION_LOAD_TIMEOUT_MS,
+				)) ?? { sessionId: this.sessionId };
+			} catch (err) {
+				// 任何失败都回落，不是只有 `-32601`：适配器升级、会话文件被清、换机恢复都会让存量
+				// `sessionId` 失效，一次失败就让这个对话永久不可用是不能接受的。
+				// 只有「方法不存在」是二进制级事实，记下来供后续回合与重放复用（单向）。
+				if (err instanceof AcpRpcError && err.code === -32601) this.loadSupported = false;
+				// 失败的 load 可能已经重放过一部分子行；降级到新建前先把宿主侧清干净。
+				sink.onSubagentReset?.();
+			} finally {
+				setReplaying(false);
+			}
+		}
+		if (!sessionResult && this.sessionId && canResumeSession) {
+			slot.origin = "reused";
+			try {
+				sessionResult = (await connection.request("session/resume", {
+					...sessionParams,
+					sessionId: this.sessionId,
+				})) ?? { sessionId: this.sessionId };
+			} catch {
+				// resume 也失效：降到 session/new，绝不让一轮卡在「引擎会话已经不存在」。
+				sessionResult = undefined;
+			}
+		}
+		if (!sessionResult) {
+			slot.origin = "fresh";
+			const created = (await connection.request<Record<string, any>>("session/new", sessionParams)) ?? {};
+			// `sessionId` 是协议必填：缺了就只能沿用上一代（可能已失效）的 id，prompt 会打进一个
+			// 不存在的会话，错误还要拖到下一轮才以别的形态冒出来。
+			if (typeof created.sessionId !== "string" || !created.sessionId) {
+				throw new Error(`${this.acpLabel} session/new returned no sessionId`);
+			}
+			sessionResult = created;
+		}
+		slot.sessionId = String(sessionResult.sessionId ?? slot.sessionId);
+		this.noteSession(slot.sessionId, sink);
+		slot.opened(slot.sessionId);
+		this.generation = { initResult, sessionResult, viaSessionSystemPrompt };
+		this.onSessionInitialized(initResult, sessionResult);
+	}
+
+	/** 会话 id 只在这里落到 `this.sessionId`（跨轮存续）+ 槽（当前代）+ 宿主（落盘）。 */
+	private noteSession(sessionId: unknown, sink: AgentEventSink): void {
+		if (typeof sessionId !== "string" || !sessionId || this.sessionId === sessionId) return;
+		this.sessionId = sessionId;
+		this.slot.sessionId = sessionId;
+		sink.onSessionStarted?.(sessionId);
 	}
 
 	/** Optional cleanup hook invoked after each `sendPrompt` run settles. */
@@ -1502,21 +1622,124 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		childSink.onState(merged);
 	}
 
+	/**
+	 * 一轮的收场：取消/出错就退一代，干净收场就留着（空闲超时再关）。
+	 *
+	 * 这里**只**管连接与这一代的生命周期；每轮自己的清理（`afterRunCleanup`）归 `closeGeneration`，
+	 * 因为 codex 的 model-rewrite 代理是**一代一个**，不能在回合之间关掉。
+	 */
 	private stopRun(run: ActiveAcpRun): Promise<void> {
 		if (run.stopped) return run.stopped;
-		const slot = run.slot;
-		run.stopped = slot.release(run.cancelled ? "abort" : "turn-end", async () => {
-			const connection = slot.connection;
+		run.stopped = (async () => {
+			const connection = run.slot.connection;
 			if (run.cancelled && connection) {
 				for (const entry of run.pendingApprovals.values()) entry.resolve("cancel");
 				run.pendingApprovals.clear();
 				await connection.settleRequests();
-				if (slot.sessionId) await connection.cancel(slot.sessionId, this.cancelMode);
+				if (run.slot.sessionId) await connection.cancel(run.slot.sessionId, this.cancelMode);
 			}
-			if (connection) await connection.stop();
+			if (run.cancelled || run.failed) await this.closeGeneration(run.cancelled ? "abort" : "turn-end");
+			else if (!this.active) this.armIdleRelease();
+			// 宿主的 `onTurnComplete` 可能已经开了下一轮：只有它没接上时才需要等自己收场。
 			await run.done;
-		});
+		})();
 		return run.stopped;
+	}
+
+	/** 关闭这一代：连接 + 这一代自己的清理。唯一出口（abort / 出错收场 / 空闲 / dispose）。 */
+	private async closeGeneration(reason: AcpSessionReleaseReason): Promise<void> {
+		this.clearIdleRelease();
+		this.generation = null;
+		// 并发 release 只执行第一个回调，所以一代的清理不能塞进那个回调里；也用「欠一次」标记
+		// 保证它不会因为两个入口（abort + run 收场）各关一次而被跑两遍。
+		const owed = this.needsRunCleanup;
+		this.needsRunCleanup = false;
+		try {
+			await this.slot.release(reason, async () => {
+				await this.slot.connection?.stop();
+			});
+		} finally {
+			if (owed) await this.afterRunCleanup().catch(() => undefined);
+		}
+	}
+
+	/**
+	 * 换掉这一代：复用的连接在空闲期死掉时用新进程顶替，然后把握手与协商重新走一遍。
+	 *
+	 * 只在「这一轮还没产出任何东西」时被调用（见 prompt 循环里的 retryable），所以不需要
+	 * 回滚任何已上屏的内容；子行也由 `openGeneration` 的 reset + load 重放按老规矩重建。
+	 */
+	private async replaceGeneration(
+		handlers: {
+			onNotification: (update: { method: string; params: any }) => void;
+			onRequest: (request: AcpServerRequest) => Promise<unknown>;
+		},
+		setReplaying: (value: boolean) => void,
+		sink: AgentEventSink,
+	): Promise<AcpConnection> {
+		await this.closeGeneration("superseded");
+		const cwd = this.cwd;
+		const launch = this.resolveLaunchAsync ? await this.resolveLaunchAsync(cwd) : this.resolveLaunch(cwd);
+		if (!this.claimGeneration("fresh")) throw new Error(`${this.name} is already running`);
+		let spawned: ReturnType<typeof spawnChildPiped>;
+		try {
+			spawned = spawnChildPiped({
+				cmd: launch.file,
+				args: launch.args,
+				cwd,
+				...(launch.env ? { env: launch.env } : {}),
+			});
+		} catch (error) {
+			await this.slot.release("superseded", async () => {});
+			throw error;
+		}
+		this.needsRunCleanup = true;
+		const connection = new AcpConnection(
+			spawned.child,
+			spawned,
+			this.acpLabel,
+			handlers.onNotification,
+			handlers.onRequest,
+		);
+		this.slot.attachConnection(connection);
+		await this.openGeneration(connection, sink, setReplaying);
+		const generation = this.generation;
+		if (generation) {
+			await this.configureSession(connection, this.slot.sessionId, generation.initResult, generation.sessionResult);
+		}
+		return connection;
+	}
+
+	/**
+	 * 能复用就复用：连接活着、槽空闲、且吐的就是当前对话的会话。
+	 *
+	 * 三个条件缺一不可：`sessionId` 不同说明宿主换了对话，`isClosed` 说明进程在空闲期死了——
+	 * 后一种不能当“这一轮失败”，要重新开一代。
+	 */
+	private reusableConnection(): AcpConnection | null {
+		const connection = this.slot.connection;
+		if (!connection || this.slot.state !== "idle" || connection.isClosed) return null;
+		if (!this.slot.sessionId || this.slot.sessionId !== this.sessionId) return null;
+		return connection;
+	}
+
+	/** 干净收场后 arm：空闲到点就关，别让刚聊过的对话一直占着引擎进程。 */
+	private armIdleRelease(): void {
+		this.clearIdleRelease();
+		if (this.disposed || this.slot.state !== "idle") return;
+		const timer = setTimeout(() => {
+			this.idleTimer = null;
+			if (this.disposed || this.active || this.slot.state !== "idle") return;
+			void this.closeGeneration("idle");
+		}, GENERATION_IDLE_MS);
+		timer.unref?.();
+		this.idleTimer = timer;
+	}
+
+	private clearIdleRelease(): void {
+		if (!this.idleTimer) return;
+		clearTimeout(this.idleTimer);
+		this.idleTimer = null;
 	}
 
 	/**
@@ -1551,6 +1774,10 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		const closeBarrier = this.slot.closeBarrier();
 		if (closeBarrier) await closeBarrier;
 		if (this.disposed) return false;
+		// 这一代已经是这个会话且活着：子行本来就在内存里，不需要为“重建”再起一个进程。
+		if (this.slot.state === "idle" && this.slot.connection && !this.slot.connection.isClosed) {
+			return this.slot.sessionId === sessionId;
+		}
 		// The advertisement is a property of the agent binary: once it says "no load", stop paying
 		// for a process spawn on every conversation switch.
 		if (this.loadSupported === false) return false;
@@ -1571,6 +1798,7 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 			await this.slot.release("superseded", async () => {});
 			return false;
 		}
+		this.needsRunCleanup = true;
 
 		let finish!: () => void;
 		this.slot.sessionId = sessionId;
@@ -1587,7 +1815,6 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		let settled = false;
 		// 与真回合同一个工具卡生命周期：重放出来的子会话转录必须和活着时一模一样，流式输出也算。
 		const tools = new AcpToolCallRouter(this.name);
-		const slot = this.slot;
 
 		const connection = new AcpConnection(
 			spawned.child,
@@ -1645,15 +1872,12 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 		} finally {
 			settled = true;
 			if (this.active === run) this.active = undefined;
-			// 先 resolve `run.done` 再 release：abort()/dispose() 可能已经用 `stopRun` 开了同一次 release，
-			// 而那个关闭回调在 `await run.done`。把它放到 release 之后，两边就互相等死了。
+			// 先 resolve `run.done` 再收代：abort()/dispose() 可能已经开了同一次 release，
+			// 而那边的关闭回调在 `await run.done`。把它放到 release 之后，两边就互相等死了。
 			finish();
-			await slot.release("replay-end", async () => {
-				await connection.stop();
-				// Same per-run cleanup a live turn runs (codex's model-rewrite proxy listens on a loopback
-				// port and is only closed here), so a replay cannot outlive its own run state.
-				await this.afterRunCleanup().catch(() => undefined);
-			});
+			// 重放用它自己的连接（不复用、不保活）：它只为「历史子行缺失」服务，用户不一定接着说话，
+			// 没必要为此常驻一个引擎进程。
+			await this.closeGeneration("replay-end");
 		}
 	}
 
@@ -1672,9 +1896,7 @@ export abstract class AcpAgentDriver extends BaseAgentDriver {
 	async dispose(): Promise<void> {
 		this.disposed = true;
 		await this.abort();
-		// A connection can outlive `active` only if a previous close failed; make dispose final.
-		await this.slot.release("dispose", async () => {
-			await this.slot.connection?.stop();
-		});
+		// 空闲保活的一代也要收：`abort()` 没活可停时不会动它。
+		await this.closeGeneration("dispose");
 	}
 }

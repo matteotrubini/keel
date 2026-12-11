@@ -345,6 +345,9 @@ describe("ClaudeAcpDriver", () => {
 		});
 		spawnMock.mockReturnValueOnce(replayChild);
 
+		// 连接跨轮保活：想验「重放路由」就得先让这一代结束（空闲进程死掉 / 空闲超时同一条路径），
+		// 否则下一轮会直接复用还活着的连接，根本不发生 session/load。
+		child.emit("close", 0);
 		await driver.resumeSession("claude-acp-plan");
 		const replaySink = makeSink();
 		await driver.sendPrompt("next", undefined, replaySink as unknown as AgentEventSink);

@@ -2,11 +2,11 @@
  * 一条 ACP 连接的**生命周期槽**：连接、引擎会话 id、原生子会话的活性事实，全归它。
  *
  * 为什么单独一层：今天这三样都挂在一次 `sendPrompt()` 的闭包里，回合结束就没有地址可查，
- * 宿主只能靠「把子行标成 unknown」收场。槽把「回合」与「连接」拆开，给以后的跨回合复用
- * 留一个唯一的状态位；`release(reason)` 是唯一关闭点。
+ * 宿主只能靠「把子行标成 unknown」收场。槽把「回合」与「连接」拆开，`release(reason)` 是唯一关闭点。
  *
- * 跨回合保活（曾经预留的 `draining`）**没有接上**：回合结束一律 `release("turn-end")` 关连接。
- * 要接的话请连状态机与关闭条件一起改，别只把一个进不去的状态加回类型里。
+ * 连接**跨回合保活**：干净收场的回合不调 `release`，下一句直接复用同一个 `idle` 连接；
+ * 只在这四种情况下关闭：取消/出错收场、空闲超时、历史重放结束、`dispose`。
+ * 子会话事实跟着一代走，不会每轮被清一次。
  *
  * 本文件只做状态与所有权，不负责 `session/new` / `session/load` 的协商，也不发 RPC。
  */
@@ -19,7 +19,7 @@ export type AcpSessionSlotState = "closed" | "opening" | "idle" | "prompting";
 /** 当前引擎会话怎么来的：新建 / `session/load` 重放 / `session/resume` 复用。 */
 export type AcpSessionOrigin = "none" | "fresh" | "replayed" | "reused";
 
-export type AcpSessionReleaseReason = "turn-end" | "abort" | "dispose" | "replay-end" | "superseded";
+export type AcpSessionReleaseReason = "turn-end" | "abort" | "dispose" | "replay-end" | "superseded" | "idle";
 
 export class AcpSessionSlot {
 	state: AcpSessionSlotState = "closed";
@@ -114,6 +114,9 @@ export class AcpSessionSlot {
 	/**
 	 * The only place that closes a connection. Idempotent per generation: concurrent callers
 	 * share one close; the slot is cleared and `closed` only after the callback settles.
+	 *
+	 * 回调**只许关连接**：并发 release 只执行第一个回调，把某个调用者自己的清理（关代理、释放端口）
+	 * 放进来，它就会在被别人抢先时静默跳过。per-run 清理归 run 自己的 `finally`。
 	 */
 	release(reason: AcpSessionReleaseReason, close: () => Promise<void>): Promise<void> {
 		if (this.state === "closed" && !this.closing) return Promise.resolve();

@@ -523,9 +523,17 @@ export function pickAcpPermissionOption(
 		const match = options.find((opt) => opt.kind === kind && typeof opt.optionId === "string" && opt.optionId);
 		if (match) return match.optionId;
 	}
+	// deny 不兜底：没有 reject_* 就回 cancelled，绝不能拿 allow_* 当拒绝。
 	if (decision === "deny") return undefined;
-	const fallback = options.find((opt) => typeof opt.optionId === "string" && opt.optionId);
-	return fallback?.optionId;
+	// 批准也不兜到 reject_* 上：审核了放行、引擎却按拒绝执行，是同一种谎的两面。
+	// 只有「没说 kind」的选项（老适配器 / 自定义 kind）才允许当兜底。
+	return options.find(
+		(opt) =>
+			typeof opt.optionId === "string" &&
+			Boolean(opt.optionId) &&
+			opt.kind !== "reject_once" &&
+			opt.kind !== "reject_always",
+	)?.optionId;
 }
 
 /** Formats an ACP `session/request_permission` response from a host approval decision. */

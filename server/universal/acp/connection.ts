@@ -60,6 +60,14 @@ export class AcpConnection {
 	private readonly requests = new Set<Promise<unknown>>();
 	private nextId = 1;
 	private buffer = "";
+	/** `buffer` 的字节数（累积器，避免每条 chunk 重算 `Buffer.byteLength`）。 */
+	private bufferedBytes = 0;
+	/**
+	 * 服务端→客户端的回调。连接现在跨回合保活，但「谁在听」每轮都换：
+	 * 路由/审批/问卷都绑在该轮的 sink 上，旧一轮收场后不得再收到任何一帧。
+	 */
+	private onNotificationHandler: (notification: AcpNotification) => void;
+	private onRequestHandler: (request: AcpServerRequest) => Promise<unknown>;
 	private closed = false;
 	private lastError?: Error;
 	private stderr = "";
@@ -72,9 +80,11 @@ export class AcpConnection {
 		readonly child: ChildProcessWithoutNullStreams,
 		private readonly spawned: SpawnedChild,
 		private readonly label: string,
-		private readonly onNotification: (notification: AcpNotification) => void,
-		private readonly onRequest: (request: AcpServerRequest) => Promise<unknown>,
+		onNotification: (notification: AcpNotification) => void,
+		onRequest: (request: AcpServerRequest) => Promise<unknown>,
 	) {
+		this.onNotificationHandler = onNotification;
+		this.onRequestHandler = onRequest;
 		this.closedPromise = new Promise<void>((resolve) => {
 			this.resolveClosed = resolve;
 		});
@@ -107,6 +117,16 @@ export class AcpConnection {
 
 	get initializeResult(): AcpInitializeResult | undefined {
 		return this.initResult;
+	}
+
+	/** 把回调换成本轮的实现（见字段注释）；已关闭的连接直接忽略。 */
+	rebind(
+		onNotification: (notification: AcpNotification) => void,
+		onRequest: (request: AcpServerRequest) => Promise<unknown>,
+	): void {
+		if (this.closed) return;
+		this.onNotificationHandler = onNotification;
+		this.onRequestHandler = onRequest;
 	}
 
 	async initialize(options: AcpInitializeOptions = {}): Promise<AcpInitializeResult> {
@@ -228,6 +248,7 @@ export class AcpConnection {
 		if (this.closed) return;
 		this.closed = true;
 		this.buffer = "";
+		this.bufferedBytes = 0;
 		try {
 			this.decoder.end();
 		} catch {}
@@ -255,15 +276,21 @@ export class AcpConnection {
 		if (this.closed) return;
 		try {
 			this.buffer += this.decoder.write(chunk);
+			// `Buffer.length` 就是字节数；decoder 留住的半个多字节序列在下一块里补齐，总量仍准确。
+			this.bufferedBytes += chunk.length;
 			let newline: number;
 			while ((newline = this.buffer.indexOf("\n")) >= 0) {
 				const line = this.buffer.slice(0, newline);
 				this.buffer = this.buffer.slice(newline + 1);
+				const lineBytes = Buffer.byteLength(line, "utf8");
+				this.bufferedBytes -= lineBytes + 1;
+				// 整行也要判：只在残留行上判的话，同一条超大消息整块到达会被放过、分片到达却杀连接——
+				// 上限变成「看 TCP 怎么切」的随机行为。
+				if (lineBytes > MAX_LINE_BUFFER_BYTES) throw new Error(`${this.label} message exceeds limit`);
 				this.handle(line);
 			}
-			// 上限只管「一条还没收到换行的残留行」：放到切行之前判，会把一条刚好接近上限、
-			// 但已经在本次 chunk 里合法结束的消息当成超限，直接关连接。
-			if (this.buffer.length > MAX_LINE_BUFFER_BYTES) throw new Error(`${this.label} event exceeds limit`);
+			// 残留（还没收到换行）同样按字节判：上面已经扣掉完整行的字节，这里只剩半行。
+			if (this.bufferedBytes > MAX_LINE_BUFFER_BYTES) throw new Error(`${this.label} event exceeds limit`);
 		} catch (error) {
 			this.close(error instanceof Error ? error : new Error(String(error)));
 		}
@@ -304,7 +331,7 @@ export class AcpConnection {
 		const params = message.params && typeof message.params === "object" ? message.params : {};
 		if (message.id !== undefined) {
 			const handling = Promise.resolve()
-				.then(() => this.onRequest({ id: message.id, method: message.method, params }))
+				.then(() => this.onRequestHandler({ id: message.id, method: message.method, params }))
 				.then(
 					(result) => {
 						this.respond(message.id, result);
@@ -319,7 +346,7 @@ export class AcpConnection {
 			this.requests.add(handling);
 			void handling.then(() => this.requests.delete(handling));
 		} else {
-			this.onNotification({ method: message.method, params });
+			this.onNotificationHandler({ method: message.method, params });
 		}
 	}
 }

@@ -80,7 +80,7 @@ function setup(options: { agentDir?: string; onBeforePrompt?: (child: ReturnType
 		acpExecutablePath: "/opt/pi-acp/index.js",
 		...(options.agentDir ? { agentDir: options.agentDir } : {}),
 	});
-	/** 每一轮 ACP 会话一份子进程（连接在 `sendPrompt` 收尾就 stop）。 */
+	/** 连接跨轮保活：`turn()` 复用同一个子进程，除非上一代被关掉（取消 / 空闲超时）。 */
 	const turn = async () => {
 		let child!: ReturnType<typeof makeChild>;
 		child = makeChild((message) => {
@@ -103,13 +103,16 @@ function setup(options: { agentDir?: string; onBeforePrompt?: (child: ReturnType
 			}
 			return {};
 		});
-		children.push(child);
-		spawnMock.mockReturnValueOnce(child);
+		// 只在真的 spawn 时才登记：复用上一代时 `children` 不变，`children.at(-1)` 才是正在用的那个。
+		spawnMock.mockImplementationOnce(() => {
+			children.push(child);
+			return child;
+		});
 		const sink = makeSink();
 		const done = driver.sendPrompt("hi", undefined, sink as unknown as AgentEventSink);
 		await vi.waitFor(() => expect(sink.onTurnComplete).toHaveBeenCalledOnce());
 		await done;
-		return { child, sink };
+		return { child: children.at(-1)!, sink };
 	};
 	return { children, driver, turn };
 }
@@ -143,7 +146,9 @@ describe("PiAcpDriver · 独立 ACP 引擎（id: pi-acp）", () => {
 			expect.objectContaining({ label: "Pi ACP", packageNames: ["pi-acp"], installPackage: "pi-acp" }),
 		);
 		expect(spawnMock).toHaveBeenCalledWith(
-			"node",
+			// Windows 上命令翻译会把 `node` 换成绝对路径的 `node.exe`（`server/command-spawn`），
+			// 这里只钉「用 node 跑适配器入口」，不钉跑的是哪一个 node。
+			expect.stringMatching(/(^|[\\/])node(\.exe)?$/i),
 			["/opt/pi-acp/index.js"],
 			expect.objectContaining({ env: expect.objectContaining({ PI_CODING_AGENT_DIR: "/tmp/agent-dir" }) }),
 		);
@@ -152,24 +157,25 @@ describe("PiAcpDriver · 独立 ACP 引擎（id: pi-acp）", () => {
 		expect(sink.onTextDelta).toHaveBeenCalledWith("done");
 	});
 
-	it("模型与思考档位在下一轮开会话时落到 session/set_model 与 session/set_mode", async () => {
+	it("模型与思考档位在下一轮落到 session/set_model 与 session/set_mode", async () => {
 		const { driver, turn } = setup();
-		await turn();
+		const first = await turn();
 
-		// ACP 连接每轮一份：空闲时只记意图，落点是下一轮的 configureSession。
+		// 连接跨轮保活：空闲时只记意图，落点是下一轮（复用的连接上）的 configureSession。
 		await driver.setModel("pi-acp/magpie/auto/seaglass-alpha-free");
 		driver.setThinkingLevel("high");
-		const { child } = await turn();
-		expect(child.messages.find((m) => m.method === "session/set_model")?.params?.modelId).toBe(
+		const second = await turn();
+		expect(second.child).toBe(first.child);
+		expect(first.child.messages.find((m) => m.method === "session/set_model")?.params?.modelId).toBe(
 			"magpie/auto/seaglass-alpha-free",
 		);
-		expect(child.messages.find((m) => m.method === "session/set_mode")?.params?.modeId).toBe("high");
+		expect(first.child.messages.filter((m) => m.method === "session/set_mode").at(-1)?.params?.modeId).toBe("high");
 
 		// 越界档位不往外发，回落到默认（pi-acp 的 modes 里没有 off）。
 		driver.setThinkingLevel("off");
 		expect(driver.getSupportedThinkingLevels()).not.toContain("off");
 		const after = await turn();
-		expect(after.child.messages.find((m) => m.method === "session/set_mode")?.params?.modeId).toBe("medium");
+		expect(after.child.messages.filter((m) => m.method === "session/set_mode").at(-1)?.params?.modeId).toBe("medium");
 	});
 
 	it("开题前的 agent_message_chunk（pi-acp 的启动横幅）不进 transcript，开题后的回答正常流出", async () => {

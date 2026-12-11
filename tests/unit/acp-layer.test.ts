@@ -24,6 +24,7 @@ import {
 	extractAcpToolOutput,
 	formatAcpPermissionResponse,
 	parseAcpUsage,
+	pickAcpPermissionOption,
 	questionsFromAcpElicitation,
 	toAcpMcpServers,
 	type AcpLaunchSpec,
@@ -230,6 +231,28 @@ describe("AcpConnection", () => {
 		await conn.cancel("sess-42", "notification");
 		expect(child.messages).toEqual([{ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: "sess-42" } }]);
 		await conn.stop();
+	});
+
+	it("单行上限按字节且与分块无关：整块到达的超大消息也不能被放过", async () => {
+		for (const chunked of [false, true]) {
+			const child = makeFakeChild();
+			const conn = new AcpConnection(
+				child as any,
+				{ child: child as any, stop: child.stop, spec: { file: process.execPath, args: [], cmdLine: false } },
+				"Demo ACP",
+				() => {},
+				async () => ({}),
+			);
+			const pending = conn.request("session/prompt", {}, 0);
+			const line = `${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { big: "x".repeat(9 * 1024 * 1024) } })}\n`;
+			if (chunked) {
+				for (let i = 0; i < line.length; i += 64 * 1024) child.stdout.write(line.slice(i, i + 64 * 1024));
+			} else {
+				child.stdout.write(line);
+			}
+			await expect(pending).rejects.toThrow(/exceeds limit|closed/);
+			expect(conn.isClosed).toBe(true);
+		}
 	});
 });
 
@@ -515,6 +538,22 @@ describe("ACP protocol helpers", () => {
 		expect(formatAcpPermissionResponse(params, "cancel")).toEqual({
 			outcome: { outcome: "cancelled" },
 		});
+	});
+
+	it("批准不兜到 reject_* 上：没有 allow_* 就回 cancelled", () => {
+		// 只有拒绝选项：approve 绝不能选中它（审核了放行、引擎却按拒绝执行）。
+		const onlyReject = {
+			options: [
+				{ optionId: "r1", kind: "reject_once" },
+				{ optionId: "r2", kind: "reject_always" },
+			],
+		};
+		expect(pickAcpPermissionOption(onlyReject.options, "approve")).toBeUndefined();
+		expect(formatAcpPermissionResponse(onlyReject, "approve")).toEqual({ outcome: { outcome: "cancelled" } });
+		// 没说 kind 的老适配器仍允许兜底（否则停用一切自定义 kind）。
+		expect(pickAcpPermissionOption([{ optionId: "x" }], "approve")).toBe("x");
+		// deny 反向同理：没有 reject_* 不拿 allow_* 顶。
+		expect(pickAcpPermissionOption([{ optionId: "a1", kind: "allow_once" }], "deny")).toBeUndefined();
 	});
 });
 
@@ -925,13 +964,18 @@ describe("AcpAgentDriver", () => {
 		expect(meta.usage.contextWindow).toBe(200_000);
 	});
 
-	it("在 onTurnComplete 里立刻开下一回合时，等上一连接关闭后再开新连接", async () => {
+	it("干净收场不关连接：`onTurnComplete` 里排下一回合直接复用同一连接", async () => {
 		const children: Array<ReturnType<typeof makeFakeChild>> = [];
 		spawnMock.mockImplementation(() => {
 			const child = makeFakeChild((msg) => {
 				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
 				if (msg.method === "session/new") return { sessionId: `acp-next-${children.length}` };
-				if (msg.method === "session/prompt") return { stopReason: "end_turn" };
+				if (msg.method === "session/prompt") {
+					// 第二轮的输出只能进第二轮的 sink（rebind 的唯一判据）。
+					const text = msg.params.prompt[0].text.includes("second") ? "second-answer" : "first-answer";
+					child.emitUpdate({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+					return { stopReason: "end_turn" };
+				}
 				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
 				return undefined;
 			});
@@ -954,6 +998,209 @@ describe("AcpAgentDriver", () => {
 		expect(firstSink.onError).not.toHaveBeenCalled();
 		expect(secondSink.onError).not.toHaveBeenCalled();
 		expect(secondSink.onTurnComplete).toHaveBeenCalledTimes(1);
+		// 跨轮保活：整个对话只起一次进程，第二句落在同一条 stdio 上。
+		expect(children).toHaveLength(1);
+		const prompts = children[0]!.messages.filter((m: any) => m.method === "session/prompt");
+		expect(prompts).toHaveLength(2);
+		expect(JSON.stringify(prompts[1].params.prompt)).toContain("second");
+		// 复用的连接换了听众：上一轮的 sink 不得再收到任何一帧。
+		expect(firstSink.onTextDelta).toHaveBeenCalledWith("first-answer");
+		expect(firstSink.onTextDelta).not.toHaveBeenCalledWith("second-answer");
+		expect(secondSink.onTextDelta).toHaveBeenCalledWith("second-answer");
+	});
+
+	it("空闲超过保活上限就关掉这一代，下一句重新起进程", async () => {
+		vi.useFakeTimers();
+		try {
+			const children: Array<ReturnType<typeof makeFakeChild>> = [];
+			spawnMock.mockImplementation(() => {
+				const child = makeFakeChild((msg) => {
+					if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
+					if (msg.method === "session/new") return { sessionId: `idle-${children.length}` };
+					if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+					if (msg.method === "session/prompt") return { stopReason: "end_turn" };
+					return undefined;
+				});
+				children.push(child);
+				return child;
+			});
+			const driver = new TestAcpDriver(process.cwd());
+			await driver.sendPrompt("one", undefined, makeSink() as unknown as AgentEventSink);
+			expect(children).toHaveLength(1);
+			// 一句话都没说的对话不该一直占着引擎进程。
+			await vi.advanceTimersByTimeAsync(121_000);
+			expect(children).toHaveLength(1);
+			await driver.sendPrompt("two", undefined, makeSink() as unknown as AgentEventSink);
+			expect(children).toHaveLength(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("进程在空闲期死掉不算这一轮失败：下一轮换个新进程接着说", async () => {
+		const children: Array<ReturnType<typeof makeFakeChild>> = [];
+		spawnMock.mockImplementation(() => {
+			const child = makeFakeChild((msg) => {
+				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
+				if (msg.method === "session/new") return { sessionId: `dead-${children.length}` };
+				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+				if (msg.method === "session/prompt") return { stopReason: "end_turn" };
+				return undefined;
+			});
+			children.push(child);
+			return child;
+		});
+		const driver = new TestAcpDriver(process.cwd());
+		await driver.sendPrompt("one", undefined, makeSink() as unknown as AgentEventSink);
+		children[0]!.emit("close", 0);
+		const sink = makeSink();
+		await driver.sendPrompt("two", undefined, sink as unknown as AgentEventSink);
+		expect(sink.onError).not.toHaveBeenCalled();
+		expect(children).toHaveLength(2);
+	});
+
+	it("子行跨轮存活：同一代的第二句不重播重放，也不清子会话", async () => {
+		const children: Array<ReturnType<typeof makeFakeChild>> = [];
+		spawnMock.mockImplementation(() => {
+			const child = makeFakeChild((msg) => {
+				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: { loadSession: true } };
+				if (msg.method === "session/new") return { sessionId: "root-keep" };
+				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+				if (msg.method === "session/prompt") {
+					// 子会话公告必须落在回合里：收场之后的帧会被丢弃。
+					child.emitUpdate({ sessionUpdate: "subagent_update", sessionId: "child-1", title: "Kid" }, "root-keep");
+					return { stopReason: "end_turn" };
+				}
+				return undefined;
+			});
+			children.push(child);
+			return child;
+		});
+		const onSubagentReset = vi.fn();
+		const onSubagentSpawned = vi.fn().mockReturnValue(makeSubagentSink());
+		const sink = makeSink({ onSubagentReset, onSubagentSpawned } as Partial<AgentEventSink>);
+		const driver = new TestAcpDriver(process.cwd());
+		await driver.sendPrompt("one", undefined, sink as unknown as AgentEventSink);
+		expect(onSubagentSpawned).toHaveBeenCalledTimes(1);
+		expect(onSubagentReset).toHaveBeenCalledTimes(1);
+		await driver.sendPrompt("two", undefined, sink as unknown as AgentEventSink);
+		// 第二轮复用同一代：不重放、不清子行——这正是“子代理转录不再每轮被抹掉”的判据。
+		expect(onSubagentReset).toHaveBeenCalledTimes(1);
+	});
+
+	it("复用的连接每轮重跑 configureSession：两轮之间换模型要生效", async () => {
+		class ConfigureCountingDriver extends TestAcpDriver {
+			configureCalls = 0;
+			protected override async configureSession(): Promise<void> {
+				this.configureCalls += 1;
+			}
+		}
+		const children: Array<ReturnType<typeof makeFakeChild>> = [];
+		spawnMock.mockImplementation(() => {
+			const child = makeFakeChild((msg) => {
+				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
+				if (msg.method === "session/new") return { sessionId: "cfg-0" };
+				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+				if (msg.method === "session/prompt") return { stopReason: "end_turn" };
+				return undefined;
+			});
+			children.push(child);
+			return child;
+		});
+		const driver = new ConfigureCountingDriver(process.cwd());
+		await driver.sendPrompt("one", undefined, makeSink() as unknown as AgentEventSink);
+		await driver.sendPrompt("two", undefined, makeSink() as unknown as AgentEventSink);
+		expect(children).toHaveLength(1);
+		expect(driver.configureCalls).toBe(2);
+	});
+
+	it("复用的连接在空闲期死了（会话已结束）：换一代重发一次，用户看不到这条错误", async () => {
+		const children: Array<ReturnType<typeof makeFakeChild>> = [];
+		spawnMock.mockImplementation(() => {
+			const index = children.length;
+			const child = makeFakeChild((msg) => {
+				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
+				if (msg.method === "session/new") return { sessionId: `alive-${index}` };
+				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+				if (msg.method === "session/prompt") {
+					// 第一代：第一轮正常；第二轮（复用）以一个字节都没产出的 RPC 错误失败，
+					// 就是适配器在 `queryClosed` 时抛的那一条。
+					if (index === 0 && child.messages.filter((m: any) => m.method === "session/prompt").length === 2) {
+						return {
+							__rpcError: { code: -32603, message: "The Claude Agent session has ended. Please start a new session." },
+						};
+					}
+					return { stopReason: "end_turn" };
+				}
+				return undefined;
+			});
+			children.push(child);
+			return child;
+		});
+		const driver = new TestAcpDriver(process.cwd());
+		await driver.sendPrompt("one", undefined, makeSink() as unknown as AgentEventSink);
+		const second = makeSink();
+		await driver.sendPrompt("two", undefined, second as unknown as AgentEventSink);
+		// 换代重发：第二条消息在新进程上照常收场，错误不上浮。
+		expect(second.onError).not.toHaveBeenCalled();
+		expect(second.onTurnComplete).toHaveBeenCalledTimes(1);
+		expect(children).toHaveLength(2);
+		expect(children[1]!.messages.some((m: any) => m.method === "session/load")).toBe(true);
+	});
+
+	it("已经产出过内容就不重发：重试只留给「prompt 根本没进去」的情况", async () => {
+		const children: Array<ReturnType<typeof makeFakeChild>> = [];
+		let promptCount = 0;
+		spawnMock.mockImplementation(() => {
+			const child = makeFakeChild((msg) => {
+				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
+				if (msg.method === "session/new") return { sessionId: "half-0" };
+				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+				if (msg.method === "session/prompt") {
+					promptCount += 1;
+					// 第二轮先吐一帧再失败：内容已经上屏，重发会造成重复。
+					if (promptCount === 2) {
+						child.emitUpdate({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "partial" } });
+						return { __rpcError: { code: -32603, message: "boom" } };
+					}
+					return { stopReason: "end_turn" };
+				}
+				return undefined;
+			});
+			children.push(child);
+			return child;
+		});
+		const driver = new TestAcpDriver(process.cwd());
+		await driver.sendPrompt("one", undefined, makeSink() as unknown as AgentEventSink);
+		const second = makeSink();
+		await driver.sendPrompt("two", undefined, second as unknown as AgentEventSink);
+		expect(second.onError).toHaveBeenCalledTimes(1);
+		expect(children).toHaveLength(1);
+	});
+
+	it("取消会退掉这一代：下一轮回退到新连接，且不等上一代的收场", async () => {
+		const children: Array<ReturnType<typeof makeFakeChild>> = [];
+		spawnMock.mockImplementation(() => {
+			const child = makeFakeChild((msg) => {
+				if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
+				if (msg.method === "session/new") return { sessionId: `acp-abort-${children.length}` };
+				// 第一轮故意不回复：回合要一直在跑，abort() 才落在一个“正在说话”的回合上。
+				if (msg.method === "session/prompt") return children.length === 1 ? undefined : { stopReason: "end_turn" };
+				if (msg.method === "session/load") return { sessionId: msg.params?.sessionId };
+				return undefined;
+			});
+			children.push(child);
+			return child;
+		});
+
+		const driver = new TestAcpDriver(process.cwd());
+		const first = driver.sendPrompt("first", undefined, makeSink() as unknown as AgentEventSink);
+		await vi.waitFor(() => expect(children).toHaveLength(1));
+		await vi.waitFor(() => expect(children[0]!.messages.some((m: any) => m.method === "session/prompt")).toBe(true));
+		await driver.abort();
+		await first;
+		// 取消把整代关掉：下一条消息必须重新起进程（不能接着一条被 cancel 过的会话发）。
+		await driver.sendPrompt("after-abort", undefined, makeSink() as unknown as AgentEventSink);
 		expect(children).toHaveLength(2);
 	});
 
@@ -1428,6 +1675,29 @@ describe("AcpAgentDriver", () => {
 		expect(driver.cleanups).toBe(1);
 	});
 
+	it("重放被 abort 抢先时仍然跑 per-run 清理", async () => {
+		class CleanupAcpDriver extends TestAcpDriver {
+			cleanups = 0;
+			protected override async afterRunCleanup(): Promise<void> {
+				this.cleanups += 1;
+			}
+		}
+		let child!: ReturnType<typeof makeFakeChild>;
+		child = makeFakeChild((msg) => {
+			if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: { loadSession: true } };
+			if (msg.method === "session/load") {
+				// 重放进行中被 abort：abort 先开同一次 release，重放自己的回调就不会执行。
+				void driver.abort();
+				return undefined;
+			}
+			return undefined;
+		});
+		spawnMock.mockReturnValueOnce(child);
+		const driver = new CleanupAcpDriver(process.cwd());
+		void driver.replaySession("root-1", makeSink() as unknown as AgentEventSink);
+		await vi.waitFor(() => expect(driver.cleanups).toBe(1));
+	});
+
 	it("maps ACP sessionUpdate=plan entries to normalized PlanStep[] and ignores replayed plan updates", async () => {
 		const onPlanUpdate = vi.fn();
 		const sink = makeSink({ onPlanUpdate });
@@ -1789,6 +2059,70 @@ describe("AcpAgentDriver", () => {
 		await driver.sendPrompt("again", undefined, makeSink() as unknown as AgentEventSink);
 		expect(driver.getActiveSessionId()).toBe("acp-new");
 		expect(JSON.stringify(prompts[1])).not.toContain("HOST-GUIDANCE");
+	});
+
+	it("适配器广告会话级系统提示词时，提示词走 systemPrompt.append，不再拼进用户消息", async () => {
+		const sessionNewParams: any[] = [];
+		const loadParams: any[] = [];
+		const prompts: any[] = [];
+		spawnMock.mockImplementation(() =>
+			makeFakeChild((msg) => {
+				if (msg.method === "initialize") {
+					// ACP v1：`sessionCapabilities.systemPrompt` 存在即支持 append（`mode` 只列额外模式）。
+					return {
+						protocolVersion: 1,
+						agentCapabilities: {
+							loadSession: true,
+							sessionCapabilities: { systemPrompt: { mode: { override: {} } } },
+						},
+					};
+				}
+				if (msg.method === "session/new") {
+					sessionNewParams.push(msg.params);
+					return { sessionId: "sys-1" };
+				}
+				if (msg.method === "session/load") {
+					loadParams.push(msg.params);
+					return { sessionId: msg.params?.sessionId };
+				}
+				if (msg.method === "session/prompt") {
+					prompts.push(msg.params?.prompt);
+					return { stopReason: "end_turn" };
+				}
+				return undefined;
+			}),
+		);
+		const driver = new TestAcpDriver(process.cwd());
+		driver.setSystemPromptAppendix("HOST-GUIDANCE");
+		await driver.sendPrompt("hi", undefined, makeSink() as unknown as AgentEventSink);
+		expect(sessionNewParams[0].systemPrompt).toEqual({
+			mode: "append",
+			content: [{ type: "text", text: "HOST-GUIDANCE" }],
+		});
+		expect(JSON.stringify(prompts[0])).not.toContain("HOST-GUIDANCE");
+
+		// 第二轮复用同一代：不重开会话，系统提示词也没被拼进用户消息（它已经在会话里）。
+		await driver.sendPrompt("again", undefined, makeSink() as unknown as AgentEventSink);
+		expect(sessionNewParams).toHaveLength(1);
+		expect(loadParams).toHaveLength(0);
+		expect(JSON.stringify(prompts[1])).not.toContain("HOST-GUIDANCE");
+	});
+
+	it("session/new 不返回 sessionId 时报协议错，不拿上一代的 id 去发 prompt", async () => {
+		const child = makeFakeChild((msg) => {
+			if (msg.method === "initialize") return { protocolVersion: 1, agentCapabilities: { loadSession: false } };
+			if (msg.method === "session/new") return {};
+			return undefined;
+		});
+		spawnMock.mockReturnValue(child);
+		const sink = makeSink();
+		const driver = new TestAcpDriver(process.cwd());
+		await driver.resumeSession("stale-session");
+		await driver.sendPrompt("hi", undefined, sink as unknown as AgentEventSink);
+		expect(sink.onError).toHaveBeenCalledWith(
+			expect.objectContaining({ message: expect.stringContaining("no sessionId") }),
+		);
+		expect(child.messages.some((m: any) => m.method === "session/prompt")).toBe(false);
 	});
 
 	/**

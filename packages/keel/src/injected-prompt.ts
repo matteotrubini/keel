@@ -3,10 +3,14 @@
  *
  * 生成方在宿主侧（`server/marker-service.ts#buildGuidance`、`server/claim-files-tool.ts#claimBriefingText`、
  * `server/universal/universal-attachments.ts#formatPromptWithSkills`）。没有系统提示词通道的引擎
- * （`systemPromptChannel: "turn-prefix"`，如 pi-acp / codex / claude）只能把这几段挂在**用户消息正文**上，
+ * （`systemPromptChannel: "turn-prefix"`，如 pi-acp / codex）只能把这几段挂在**用户消息正文**上，
  * 于是它们会跟着用户消息一起落进引擎自己的转录：
  * - 引擎把「首条用户消息的头部」当会话标题（pi / pi-acp 就是截前 80 字符），标题就成了横幅本身；
  * - 首条消息、检索文本、导入正文里都混着一段不是人说的话。
+ *
+ * claude 自 `sessionCapabilities.systemPrompt` 广告起走会话级系统提示词通道（`acp-driver.ts` 的
+ * `withSessionSystemPrompt()`），不再落进用户消息；本节口径仍然要保留——老适配器与其它引擎还在走
+ * turn-prefix，**且历史转录里已经落进去过**，清理不能拆。
  *
  * 所以凡是从转录里推导「用户说了什么」的地方（标题 / 首条消息 / 检索文本）都要先过这里，
  * 别在每个消费点各写一套正则。

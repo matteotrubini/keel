@@ -32,22 +32,26 @@ Web UI ──ws──> UniversalAgentService(engine: "pi-acp")
 
 ## 一次呈报的收场（别再退回旧形态）
 
-ACP 连接是**每轮一份**，所以「这一次生既归谁」是这一层唯一的生命周期事实。三条不变量，全部有守卫：
+ACP 连接**跨回合保活**（一代 = 一个对话的一份连接，干净收场不关、空闲超时才关），所以「这一代归谁」是这一层唯一的生命周期事实。四条不变量，全部有守卫：
 
 - **收场只在 `finally`**：`finishTurn()` 里 sink 的回调（`onTurnComplete` / `onError`）包在 `try`，`finish()`
   在 `finally`。宿主 `finalizeTurn` 里的落盘 / 快照 / `onRunEvent` 抛错时 `run.done` 仍会 resolve；
-  否则 `stopRun` 的关闭回调（`await run.done`）永远等不到，槽停在 sealed，**之后每一轮都堵在
-  `closeBarrier()`**，连接与子进程也收不掉。
+  否则 `stopRun` 的 `await run.done` 永远等不到。
+- **只有「这一代要走了」才封口**：取消 / 出错收场才 `slot.seal()`，下一轮会在 `closeBarrier()` 上等它关闭；
+  干净收场不封（也不关连接），下一句直接复用同一连接（不起进程、不 `initialize`、不重放历史）。封错地方 =
+  下一轮永远堵在 `closeBarrier()`。
 - **停止在「还没登记 run」的窗口里也生效**：`abortRequested` 在入口清零、在 `closeBarrier` 与
   `resolveLaunchAsync`（首次缺适配器时是 `npm i -g`，最长 180s）之后各查一次，命中就**不起进程**、
   并以一次 `onError` 给调用方一个终态；最后一次检查到 `this.active = run` 之间没有 await，所以不需要再防。
   只等收场回调的调用方（SCM 提交信息推断）否则会等一个永远不来的 `onTurnComplete`。
 - **会话恢复一律有降级**：`session/load` 失败（不限于 `-32601`）→ `session/resume` → `session/new`，
   任何一步失败都不让对话永久不可用；`-32601` 是「二进制没有这个方法」的事实，记进 `loadSupported`
-  （单向不可回涨），实时回合与历史重放读同一份，不再各自白起一次进程。`session/load` 超时是
+  （单向不可回涨），实时回合与历史重放读同一份。`session/load` 超时是
   `SESSION_LOAD_TIMEOUT_MS`（120s）单源，两个入口不许各写一个值。
 - **关闭只有 `stop()` 一个出口**：`AcpConnection.close()` 只拒 pending、清缓冲，不发 kill。
   探测/探针类调用（`dsh` 的 `listModels`）用 `close()` 就会每列一次模型漏一个常驻进程。
+- **子行跟着一代走**：`onSubagentReset` 只在开代时发（load 重放 / 新会话），回合之间不清——子代理转录
+  不再每轮被抹掉，也不再靠每轮重放重建。一代结束（取消 / 空闲 / dispose）时子行的事实才随槽清空。
 - **`session/update` 只有一份路由**：实时回合与历史重放都走 `routeSessionUpdate()`，差别只由
   `AcpUpdateRouting` 表达（是否重放、根工具帧建不建卡、开题前文本落哪）。新增帧种类只改一处；
   别在 `replaySession` 里再写一个「够用就好」的 switch——上一版就是这么分叉出「压缩/用量/计划板只有实时有」的。
@@ -94,7 +98,7 @@ ACP 连接是**每轮一份**，所以「这一次生既归谁」是这一层唯
 - `supportsAskUser` / `nativeAskUser` / `supportsSubagents`：`false`（适配器不实现 `session/request_permission` 与 elicitation，也没有子会话）。
 - `steer`：沿用 ACP 基类的唯一判据（`initialize._meta.steering.supported`），适配器没广告就是 `false`。
 
-**模型与档位的落点**：ACP 连接是**每轮一份**（`sendPrompt` 收尾就 `stop`），所以 `setModel()` / `setThinkingLevel()`
+**模型与档位的落点**：每轮开题前 `configureSession()` 都会重新落一次（复用的连接也跑），所以 `setModel()` / `setThinkingLevel()`
 只记意图，真正发 RPC 在下一轮的 `configureSession()` 里（与 `opencode-acp-driver.ts` 同一口径）。
 
 **客户端能力只有一个组装点**：`AcpAgentDriver.getClientCapabilities()` 按 `capabilities` 里的声明组出

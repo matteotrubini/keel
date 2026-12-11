@@ -211,8 +211,8 @@ export class PiAcpDriver extends AcpAgentDriver {
 	}
 
 	/**
-	 * 只记意图，落点在 `configureSession`：ACP 连接是**每轮一份**（`sendPrompt` 收尾就 stop），
-	 * 空闲时没有可以发 `session/set_model` 的连接。与 `opencode` 同一口径。
+	 * 只记意图，落点在 `configureSession`：每轮开题前都会重新发一次 `session/set_model` / `session/set_mode`，
+	 * 所以空闲时（没有在跑的回合）没有必要为了一次模型切换多开一次 RPC。与 `opencode` 同一口径。
 	 */
 	override async setModel(modelId: string): Promise<void> {
 		this.model = modelId.replace(/^pi-acp\//, "") || "default";
