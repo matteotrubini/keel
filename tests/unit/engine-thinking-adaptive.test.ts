@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectReasoningCapability } from "../../server/model-admin.js";
-import { ClaudeCodeDriver } from "../../server/universal/drivers/claude-code.js";
+import { ClaudeAcpDriver } from "../../server/universal/drivers/claude-acp-driver.js";
 import { UniversalSession } from "../../server/universal/universal-session.js";
 import { UniversalSessionStore } from "../../server/universal/session-store.js";
 import type { ServerMessage } from "../../server/protocol.js";
@@ -47,7 +47,7 @@ describe("推理模型能力推断 (detectReasoningCapability)", () => {
 	});
 });
 
-describe("Claude Code 引擎思考强度与 CLI 参数协商", () => {
+describe("Claude Code 引擎思考强度与 ACP 会话协商", () => {
 	let testAgentDir: string;
 
 	beforeEach(() => {
@@ -60,8 +60,8 @@ describe("Claude Code 引擎思考强度与 CLI 参数协商", () => {
 		} catch {}
 	});
 
-	it("ClaudeCodeDriver 声明支持标准 Claude 档位并在 setThinkingLevel 时持久记录", () => {
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
+	it("ClaudeAcpDriver 声明支持标准 Claude 档位并在 setThinkingLevel 时持久记录", () => {
+		const driver = new ClaudeAcpDriver(process.cwd(), { agentDir: testAgentDir });
 		const levels = driver.getSupportedThinkingLevels();
 		expect(levels).toEqual(["off", "low", "medium", "high", "xhigh", "max"]);
 
@@ -90,7 +90,7 @@ describe("UniversalSession 会话层思考档位联动", () => {
 
 	it("UniversalSession 将 setThinking 准确下发至底层驱动并下发驱动的可用档位", () => {
 		const emitted: ServerMessage[] = [];
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
+		const driver = new ClaudeAcpDriver(process.cwd(), { agentDir: testAgentDir });
 		const spySetThinking = vi.spyOn(driver, "setThinkingLevel");
 
 		const session = new UniversalSession({

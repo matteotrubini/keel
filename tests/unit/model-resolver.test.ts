@@ -27,7 +27,7 @@ import {
 	resolveProviderCredential,
 	listCustomModelsFromConfig,
 } from "../../server/model-resolver.js";
-import { ClaudeCodeDriver } from "../../server/universal/drivers/claude-code.js";
+import { listClaudeModels } from "../../server/universal/drivers/claude-catalog.js";
 import { CodexDriver } from "../../server/universal/drivers/codex.js";
 import { ModelAdminService } from "../../server/model-admin.js";
 
@@ -285,7 +285,7 @@ describe("model-resolver", () => {
 		});
 	});
 
-	describe("ClaudeCodeDriver 动态扩展模型与凭据桥接", () => {
+	describe("Claude 目录动态扩展模型与凭据桥接", () => {
 		it("自动合并官方模型与 models.json 中的自定义代理模型", async () => {
 			writeFileSync(
 				join(testAgentDir, "models.json"),
@@ -302,11 +302,7 @@ describe("model-resolver", () => {
 				"utf8",
 			);
 
-			const driver = new ClaudeCodeDriver(process.cwd(), {
-				agentDir: testAgentDir,
-			});
-
-			const models = await driver.listModels();
+			const models = await listClaudeModels(testAgentDir);
 			expect(models.length).toBe(5);
 			expect(models.some((m) => m.id === "ccproxy/claude-3-7-sonnet")).toBe(true);
 			expect(models.find((m) => m.id === "ccproxy/claude-3-7-sonnet")?.name).toBe("Sonnet 3.7");

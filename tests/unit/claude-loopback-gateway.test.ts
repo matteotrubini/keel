@@ -4,13 +4,13 @@
  * 是 Anthropic 端点的根（剥掉 `/v1`），否则 CLI 拼出 `/v1/v1/messages` 直接 404。
  *
  * 纯函数用例在 model-protocol-filter.test.ts；这里锁住真正出问题的两个接线点：
- * `listModels()` 的过滤 与 `buildSpawnEnv()` 的基地址换算。
+ * `listClaudeModels()` 的过滤 与 `buildClaudeSpawnEnv()` 的基地址换算。
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ClaudeCodeDriver } from "../../server/universal/drivers/claude-code.js";
+import { buildClaudeSpawnEnv, listClaudeModels } from "../../server/universal/drivers/claude-catalog.js";
 import { isModelProtocolSupportedByEngine } from "../../server/model-resolver.js";
 
 describe("Claude Code × 本机回环网关", () => {
@@ -46,14 +46,11 @@ describe("Claude Code × 本机回环网关", () => {
 			},
 		});
 
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir });
-		const ids = (await driver.listModels()).map((m) => m.id);
+		const ids = (await listClaudeModels(agentDir)).map((m) => m.id);
 
 		expect(ids).toContain("magpie/gpt-5-codex");
 		// 远程地址不做协议转换假设：仍严格只认 anthropic-messages
 		expect(ids).not.toContain("remote/remote-model");
-
-		driver.dispose();
 	});
 
 	it("网关条目的 ANTHROPIC_BASE_URL 剥掉尾部 /v1，原生 anthropic 基地址原样透传", () => {
@@ -62,13 +59,11 @@ describe("Claude Code × 本机回环网关", () => {
 			anthropic: { api: "anthropic-messages", baseUrl: "https://proxy.example.com/anthropic", apiKey: "sk-x" },
 		});
 
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir });
-
-		expect(driver.buildSpawnEnv(false, "magpie").ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:3425");
-		expect(driver.buildSpawnEnv(false, "anthropic").ANTHROPIC_BASE_URL).toBe("https://proxy.example.com/anthropic");
-		expect(driver.buildSpawnEnv(true, null).ANTHROPIC_BASE_URL).toBeUndefined();
-
-		driver.dispose();
+		expect(buildClaudeSpawnEnv({ agentDir, provider: "magpie" }).ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:3425");
+		expect(buildClaudeSpawnEnv({ agentDir, provider: "anthropic" }).ANTHROPIC_BASE_URL).toBe(
+			"https://proxy.example.com/anthropic",
+		);
+		expect(buildClaudeSpawnEnv({ agentDir, provider: null }).ANTHROPIC_BASE_URL).toBeUndefined();
 	});
 
 	it("本机 ollama / bedrock 条目没有 Anthropic 端点，即使回环也不放行", () => {

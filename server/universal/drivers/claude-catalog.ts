@@ -1,9 +1,10 @@
 /**
  * Claude 引擎的「目录」单源：模型表 / 模型 id 解析 / 权限模式 / 思考档 / 技能 / spawn 环境。
  *
- * 为什么单独一层：这些事实原来住在 `ClaudeCodeDriver` 里，ACP 驱动为了拿到它们不得不 `new`
- * 一台永远不会跑的 CLI 驱动，于是同一份设置长出两份可变状态（驱动里的 model / thinking 与
- * 目录里的副本，靠手写同步）。目录只放只读事实 + 一个进程级权限模式。
+ * 为什么单独一层：这些事实原来住在 CLI 传输（`ClaudeCodeDriver`）里，ACP 驱动为了拿到它们
+ * 不得不 `new` 一台永远不会跑的 CLI 驱动，于是同一份设置长出两份可变状态（驱动里的 model /
+ * thinking 与目录里的副本，靠手写同步）。那条传输已随「一代 = 一个对话」的收口删除，
+ * 目录只放只读事实 + 一个进程级权限模式。
  *
  * 边界：不发 RPC、不 spawn、不持有会话与流式状态。`setClaudePermissionMode` 写的是**进程级
  * 全局**（与设置面板「单一全局设置」对齐），不按会话隔离。
@@ -17,6 +18,7 @@ import {
 	resolveModelProtocol,
 	resolveProviderCredential,
 } from "../../model-resolver.js";
+import { probeEngineCliVersion } from "../../engine-cli.js";
 import { discoverDiskSkills } from "../../skill-discovery.js";
 
 export interface ClaudeCatalogOptions {
@@ -177,4 +179,17 @@ export function buildClaudeSpawnEnv(options: { agentDir: string; provider: strin
 	}
 
 	return spawnEnv;
+}
+
+/**
+ * 本机 `claude` CLI 是否可用：ACP 适配器（`claude-agent-acp`）跑的正是它，
+ * 缺了要在「选引擎 / 热切换」时当场说清楚，而不是等第一次开题才失败。
+ */
+export async function probeClaudeCode(executablePath?: string): Promise<{
+	installed: boolean;
+	version?: string;
+	error?: string;
+}> {
+	const { available, ...result } = await probeEngineCliVersion("claude", executablePath);
+	return { installed: available, ...result };
 }

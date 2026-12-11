@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UniversalSession } from "../../server/universal/universal-session.js";
 import { UniversalSessionStore } from "../../server/universal/session-store.js";
-import { ClaudeCodeDriver } from "../../server/universal/drivers/claude-code.js";
+import { ClaudeAcpDriver } from "../../server/universal/drivers/claude-acp-driver.js";
+import { buildClaudeSpawnEnv, splitClaudeModelId } from "../../server/universal/drivers/claude-catalog.js";
 import { ClientStateStore } from "../../server/client-state.js";
 import type { ServerMessage, UiState } from "../../server/protocol.js";
 import { foldSnapshotFrames } from "../helpers/snapshot-frames.js";
@@ -29,7 +30,7 @@ describe("Claude 引擎模型切换与状态联动", () => {
 
 	it("Claude 引擎初始状态能够与官方首选模型正确对齐", async () => {
 		const emitted: ServerMessage[] = [];
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
+		const driver = new ClaudeAcpDriver(process.cwd(), { agentDir: testAgentDir });
 		const session = new UniversalSession({
 			clientId: "test-client",
 			cwd: process.cwd(),
@@ -61,7 +62,7 @@ describe("Claude 引擎模型切换与状态联动", () => {
 
 	it("在 Claude 引擎下切换到官方其他模型（如 Sonnet 别名）时，状态、名称与前端计算 ID 完整更新", async () => {
 		const emitted: ServerMessage[] = [];
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
+		const driver = new ClaudeAcpDriver(process.cwd(), { agentDir: testAgentDir });
 		const session = new UniversalSession({
 			clientId: "test-client",
 			cwd: process.cwd(),
@@ -110,7 +111,7 @@ describe("Claude 引擎模型切换与状态联动", () => {
 		);
 
 		const emitted: ServerMessage[] = [];
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
+		const driver = new ClaudeAcpDriver(process.cwd(), { agentDir: testAgentDir });
 		const session = new UniversalSession({
 			clientId: "test-client",
 			cwd: process.cwd(),
@@ -146,7 +147,7 @@ describe("Claude 引擎模型切换与状态联动", () => {
 	it("已保存的旧版 Claude 3.x 模型（已下线）迁移为 CLI 默认，并同步到驱动", async () => {
 		const stateStore = new ClientStateStore(join(testDataDir, "client-state.json"));
 		stateStore.saveProjectModel("legacy-client", process.cwd(), "claude-code/claude-3-7-sonnet-20250219", "claude");
-		const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir, defaultModel: "opus" });
+		const driver = new ClaudeAcpDriver(process.cwd(), { agentDir: testAgentDir, defaultModel: "opus" });
 		const session = new UniversalSession({
 			clientId: "legacy-client",
 			cwd: process.cwd(),
@@ -156,7 +157,9 @@ describe("Claude 引擎模型切换与状态联动", () => {
 			stateStore,
 			driver,
 		});
-		expect((driver as any).currentModel).toBe("claude-code/default");
+		// 已下线的 3.x 存量 id 被归一化成 CLI 默认，并同步到驱动（驱动存带命名空间的规范 id，
+		// 只有 `getCurrentModel()` 报给引擎时才剥前缀）。
+		expect((driver as any).model).toBe("claude-code/default");
 		session.dispose();
 	});
 
@@ -299,50 +302,6 @@ describe("Claude 引擎模型切换与状态联动", () => {
 			session.dispose();
 		});
 
-		it("ClaudeCodeDriver 的 NDJSON 事件解析与异常诊断正确提取错误提示", () => {
-			const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
-			const events: any[] = [];
-			const sink = {
-				onTextDelta: (t: string) => events.push({ type: "text", text: t }),
-				onThinkingDelta: (t: string) => events.push({ type: "thinking", text: t }),
-				onToolStart: (id: string, name: string, input: any) => events.push({ type: "toolStart", id, name, input }),
-				onToolEnd: (id: string, res: any) => events.push({ type: "toolEnd", id, res }),
-				onTurnComplete: (meta: any) => events.push({ type: "turnComplete", meta }),
-				onError: (err: string) => events.push({ type: "error", err }),
-			};
-
-			const activeTools = new Map<string, string>();
-			const handle = (driver as any).handleClaudeEvent.bind(driver);
-
-			handle({ type: "system", session_id: "claude-uuid-123" }, sink, activeTools);
-			expect(driver.getActiveSessionId()).toBe("claude-uuid-123");
-
-			handle({ type: "content_block_delta", delta: { type: "text_delta", text: "你好" } }, sink, activeTools);
-			handle({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "思考中" } }, sink, activeTools);
-			expect(events).toContainEqual({ type: "text", text: "你好" });
-			expect(events).toContainEqual({ type: "thinking", text: "思考中" });
-
-			handle({ type: "tool_use", id: "t-1", name: "Bash", input: { command: "dir" } }, sink, activeTools);
-			expect(events).toContainEqual({ type: "toolStart", id: "t-1", name: "Bash", input: { command: "dir" } });
-
-			handle({ type: "tool_result", tool_use_id: "t-1", content: "file.txt", is_error: false }, sink, activeTools);
-			expect(events).toContainEqual({ type: "toolEnd", id: "t-1", res: { output: "file.txt" } });
-
-			handle(
-				{
-					type: "result",
-					is_error: true,
-					result: "Invalid API key · Fix external API key",
-					usage: { input_tokens: 10, output_tokens: 5 },
-				},
-				sink,
-				activeTools,
-			);
-			expect((driver as any).lastErrorHint).toBe("Invalid API key · Fix external API key");
-
-			driver.dispose();
-		});
-
 		it("官方模型保证原生纯净环境变量，严禁注入 models.json 的代理与凭据", () => {
 			writeFileSync(
 				join(testAgentDir, "models.json"),
@@ -364,19 +323,18 @@ describe("Claude 引擎模型切换与状态联动", () => {
 				"utf8",
 			);
 
-			const driver = new ClaudeCodeDriver(process.cwd(), { agentDir: testAgentDir });
-
-			const officialEnv = driver.buildSpawnEnv(true, null);
+			expect(splitClaudeModelId("default").provider).toBeNull();
+			const officialEnv = buildClaudeSpawnEnv({ agentDir: testAgentDir, provider: null });
 			expect(officialEnv.ANTHROPIC_BASE_URL).toBeUndefined();
 			expect(officialEnv.ANTHROPIC_API_KEY).toBeUndefined();
 			expect(officialEnv.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
 			expect(officialEnv.NO_COLOR).toBe("1");
 
-			const proxyEnv = driver.buildSpawnEnv(false, "anthropic");
+			// 只有显式挂了 provider 的模型才拿代理地址与凭据（ACP 驱动的 `buildEnv()` 只在这种情况下
+			// 才调目录的 spawn 环境：官方模型根本不过手）。
+			const proxyEnv = buildClaudeSpawnEnv({ agentDir: testAgentDir, provider: "anthropic" });
 			expect(proxyEnv.ANTHROPIC_BASE_URL).toBe("https://tainted-proxy.example.com");
 			expect(proxyEnv.ANTHROPIC_API_KEY).toBe("sk-tainted-key");
-
-			driver.dispose();
 		});
 	});
 });

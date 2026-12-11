@@ -6,7 +6,7 @@ import {
 	UniversalSession,
 	UniversalSessionStore,
 	MockAgentDriver,
-	ClaudeCodeDriver,
+	ClaudeAcpDriver,
 } from "../../server/universal/index.js";
 import { discoverDiskSkills, readSkillInstruction } from "../../server/skill-discovery.js";
 import {
@@ -301,42 +301,17 @@ describe("通用底座与多引擎 / 和 @ 命令体系测试", () => {
 	});
 
 	describe("4. Claude Code 原生命令透传", () => {
-		const initEvent = {
-			type: "system",
-			subtype: "init",
-			session_id: "11111111-2222-3333-4444-555555555555",
-			slash_commands: ["compact", "init", "cost", "model", "review", "simplify"],
-			skills: ["simplify"],
-		};
-
-		it("命令列表来自 CLI init 事件，pi 自管的命令（/model 等）不重复下发", async () => {
-			const driver = new ClaudeCodeDriver(workspaceDir, { agentDir });
-			expect(await driver.getSlashCommands()).toEqual([]);
-			expect(driver.handlesNativeSlashCommand("compact")).toBe(true);
-			expect(driver.handlesNativeSlashCommand("init")).toBe(false);
-
-			const sink = { onSessionStarted: vi.fn() } as any;
-			(driver as any).handleClaudeEvent(initEvent, sink);
-			expect(sink.onSessionStarted).toHaveBeenCalledWith(initEvent.session_id);
-			expect(driver.getActiveSessionId()).toBe(initEvent.session_id);
-			expect(driver.consumeSlashCommandsChanged()).toBe(true);
-			expect(driver.consumeSlashCommandsChanged()).toBe(false);
-
-			const names = (await driver.getSlashCommands()).map((c) => c.name);
-			expect(names).toEqual(["compact", "init", "cost", "review", "simplify"]);
-			expect(driver.handlesNativeSlashCommand("init")).toBe(true);
-			expect(driver.handlesNativeSlashCommand("model")).toBe(false);
-			expect(driver.handlesNativeSlashCommand("new")).toBe(false);
-			// No simulated commands that would bypass the CLI (old fake /init wrote a template CLAUDE.md).
-			expect(await driver.execSlashCommand!("init", "", {})).toBe(false);
-			expect(existsSync(join(workspaceDir, "CLAUDE.md"))).toBe(false);
-			driver.dispose();
-		});
-
 		it("原生命令与 /compact 原样交给 CLI，而不是由通用底座模拟或裁剪界面消息", async () => {
 			const store = new UniversalSessionStore(tempDir);
-			const driver = new ClaudeCodeDriver(workspaceDir, { agentDir });
-			(driver as any).handleClaudeEvent(initEvent, {});
+			// ACP 驱动从适配器的 `available_commands_update` 学到原生命令；缓存文件就是那份事实的落盘。
+			const dataDir = join(tempDir, "data");
+			mkdirSync(dataDir, { recursive: true });
+			writeFileSync(
+				join(dataDir, "acp-commands-claude-code.json"),
+				JSON.stringify([{ name: "compact" }, { name: "init" }]),
+				"utf8",
+			);
+			const driver = new ClaudeAcpDriver(workspaceDir, { agentDir, dataDir });
 			const prompts: string[] = [];
 			vi.spyOn(driver, "sendPrompt").mockImplementation(async (p, _atts, sink) => {
 				prompts.push(p);
@@ -359,6 +334,9 @@ describe("通用底座与多引擎 / 和 @ 命令体系测试", () => {
 			await session.compactActiveConversation("按钮触发");
 
 			expect(prompts.slice(-3)).toEqual(["/init", "/compact 保留接口约定", "/compact 按钮触发"]);
+			// 不模拟原生命令：/init 不会由宿主造出一份 CLAUDE.md。
+			expect(await driver.execSlashCommand?.("init", "", {})).toBe(false);
+			expect(existsSync(join(workspaceDir, "CLAUDE.md"))).toBe(false);
 			const messages = (session as any).activeConv.messages as Array<{ role: string }>;
 			expect(messages.some((m) => m.role === "compactionSummary")).toBe(false);
 			expect(messages.length).toBe(before + 6);

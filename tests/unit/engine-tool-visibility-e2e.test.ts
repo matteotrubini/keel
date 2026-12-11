@@ -8,7 +8,7 @@ import { ClientStateStore } from "../../server/client-state.js";
 import { UniversalSessionStore, UniversalSession, BaseAgentDriver } from "../../server/universal/index.js";
 import type { AgentCapabilities, AgentEventSink, InternalMcpEndpoint } from "../../server/universal/driver-base.js";
 import { internalMcpRegistry } from "../../server/universal/internal-mcp.js";
-import { ClaudeCodeDriver } from "../../server/universal/drivers/claude-code.js";
+import { ClaudeAcpDriver } from "../../server/universal/drivers/claude-acp-driver.js";
 import { CodexDriver } from "../../server/universal/drivers/codex.js";
 import { DurableAgentDriver } from "../../server/durable/durable-driver.js";
 import type { ServerMessage } from "../../server/protocol.js";
@@ -208,7 +208,7 @@ describe("多引擎设置工具可见性端到端测试 (pi / claude / codex / d
 			// 确认真实驱动类本身也声明了 mcpTransport === "http"
 			const realCap =
 				engine === "claude"
-					? new ClaudeCodeDriver(dir).capabilities
+					? new ClaudeAcpDriver(dir).capabilities
 					: engine === "codex"
 						? new CodexDriver(dir).capabilities
 						: new DurableAgentDriver(dir, { dataDir: dir }).capabilities;

@@ -7,7 +7,7 @@ import {
 	UniversalSession,
 	UniversalAgentService,
 	MockAgentDriver,
-	ClaudeCodeDriver,
+	ClaudeAcpDriver,
 	type UniversalConversation,
 } from "../../server/universal/index.js";
 import "../../server/markers/index.js";
@@ -116,99 +116,19 @@ describe("Universal Agent 底座体系单测", () => {
 		});
 	});
 
-	describe("3. ClaudeCodeDriver 驱动行为与事件解析", () => {
+	describe("3. Claude 驱动能力声明与模型列表", () => {
 		it("能力声明与模型列表正常", async () => {
-			const driver = new ClaudeCodeDriver(tempDir);
+			const driver = new ClaudeAcpDriver(tempDir, { agentDir: tempDir });
 			expect(driver.id).toBe("claude-code");
-			// forkSession 已实现（分叉 CLI 转写尾部）
+			// 能力面由驱动声明：分叉走 session/fork，历史编辑走宿主上下文重建。
 			expect(driver.capabilities.supportsTreeFork).toBe(true);
-			expect(driver.capabilities.supportsHistoryEdit).toBe(false);
+			expect(driver.capabilities.supportsHistoryEdit).toBe(true);
 
 			const models = await driver.listModels();
 			expect(models.length).toBeGreaterThan(0);
 			expect(models[0].id).toBe("default");
 			expect(models.map((m) => m.id)).toEqual(expect.arrayContaining(["opus", "sonnet", "haiku"]));
 			expect(models.some((m) => m.id.startsWith("claude-3-"))).toBe(false);
-		});
-
-		it("能够正确解析 Claude Code NDJSON 事件流并分发到 sink", () => {
-			const driver = new ClaudeCodeDriver(tempDir);
-			const received: {
-				text: string[];
-				thinking: string[];
-				toolsStarted: Array<{ id: string; name: string }>;
-				toolsEnded: Array<{ id: string; output?: string; error?: string }>;
-				completeMeta?: unknown;
-			} = {
-				text: [],
-				thinking: [],
-				toolsStarted: [],
-				toolsEnded: [],
-			};
-
-			const sink = {
-				onTextDelta: (d: string) => received.text.push(d),
-				onThinkingDelta: (d: string) => received.thinking.push(d),
-				onToolStart: (id: string, name: string) => received.toolsStarted.push({ id, name }),
-				onToolEnd: (id: string, res: { output?: string; error?: string }) => received.toolsEnded.push({ id, ...res }),
-				onTurnComplete: (meta: unknown) => {
-					received.completeMeta = meta;
-				},
-				onError: () => {},
-			};
-
-			const activeJson = new Map<string, string>();
-			const parse = (evt: Record<string, unknown>) => {
-				(driver as any).handleClaudeEvent(evt, sink, activeJson);
-			};
-
-			parse({
-				type: "content_block_delta",
-				delta: { type: "thinking_delta", thinking: "Pondering problem..." },
-			});
-			expect(received.thinking).toEqual(["Pondering problem..."]);
-
-			parse({
-				type: "content_block_delta",
-				delta: { type: "text_delta", text: "I will list the files." },
-			});
-			expect(received.text).toEqual(["I will list the files."]);
-
-			parse({
-				type: "tool_use",
-				id: "call_abc",
-				name: "Bash",
-				input: { command: "ls -la" },
-			});
-			expect(received.toolsStarted).toEqual([{ id: "call_abc", name: "Bash" }]);
-
-			parse({
-				type: "tool_result",
-				tool_use_id: "call_abc",
-				content: "README.md\npackage.json",
-				is_error: false,
-			});
-			expect(received.toolsEnded).toEqual([{ id: "call_abc", output: "README.md\npackage.json" }]);
-
-			parse({
-				type: "result",
-				usage: {
-					input_tokens: 150,
-					output_tokens: 60,
-					cache_read_input_tokens: 100,
-					cache_creation_input_tokens: 0,
-				},
-				model: "claude-3-7-sonnet-20250219",
-			});
-			expect(received.completeMeta).toMatchObject({
-				usage: {
-					inputTokens: 150,
-					outputTokens: 60,
-					cacheReadTokens: 100,
-					cacheWriteTokens: 0,
-				},
-				model: "claude-3-7-sonnet-20250219",
-			});
 		});
 	});
 
@@ -925,94 +845,6 @@ describe("Universal Agent 底座体系单测", () => {
 			expect(service.get("client-1")).toBeUndefined();
 
 			await service.disposeAll();
-		});
-	});
-
-	describe("6. ClaudeCodeDriver 事件流与工具调用解析", () => {
-		it("正确解析 assistant 消息中的 thinking 与 tool_use，以及 user 消息中的 tool_result", () => {
-			const driver = new ClaudeCodeDriver(tempDir);
-			const starts: Array<{ id: string; name: string; input: unknown }> = [];
-			const ends: Array<{ id: string; result: unknown }> = [];
-			const deltas: string[] = [];
-			const thinkings: string[] = [];
-
-			const sink = {
-				onTextDelta: (delta: string) => deltas.push(delta),
-				onThinkingDelta: (th: string) => thinkings.push(th),
-				onToolStart: (id: string, name: string, input: unknown) => starts.push({ id, name, input }),
-				onToolEnd: (id: string, result: unknown) => ends.push({ id, result }),
-				onTurnComplete: () => {},
-				onError: () => {},
-			};
-
-			const activeToolJson = new Map<string, string>();
-
-			(driver as any).handleClaudeEvent(
-				{
-					type: "assistant",
-					message: {
-						role: "assistant",
-						content: [{ type: "thinking", thinking: "正在构思方案..." }],
-					},
-				},
-				sink,
-				activeToolJson,
-			);
-			expect(thinkings).toEqual(["正在构思方案..."]);
-
-			(driver as any).handleClaudeEvent(
-				{
-					type: "assistant",
-					message: {
-						role: "assistant",
-						content: [{ type: "tool_use", id: "call_read_1", name: "Read", input: { file_path: "a.ts" } }],
-					},
-				},
-				sink,
-				activeToolJson,
-			);
-			expect(starts).toHaveLength(1);
-			expect(starts[0]).toEqual({ id: "call_read_1", name: "Read", input: { file_path: "a.ts" } });
-
-			(driver as any).handleClaudeEvent(
-				{
-					type: "assistant",
-					message: {
-						role: "assistant",
-						content: [{ type: "tool_use", id: "call_read_1", name: "Read", input: { file_path: "a.ts" } }],
-					},
-				},
-				sink,
-				activeToolJson,
-			);
-			expect(starts).toHaveLength(1);
-
-			(driver as any).handleClaudeEvent(
-				{
-					type: "user",
-					message: {
-						role: "user",
-						content: [{ type: "tool_result", tool_use_id: "call_read_1", content: "file content" }],
-					},
-				},
-				sink,
-				activeToolJson,
-			);
-			expect(ends).toHaveLength(1);
-			expect(ends[0]).toEqual({ id: "call_read_1", result: { output: "file content" } });
-
-			(driver as any).handleClaudeEvent(
-				{
-					type: "stream_event",
-					event: {
-						type: "content_block_delta",
-						delta: { type: "text_delta", text: "最终结果" },
-					},
-				},
-				sink,
-				activeToolJson,
-			);
-			expect(deltas).toEqual(["最终结果"]);
 		});
 	});
 

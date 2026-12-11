@@ -53,6 +53,6 @@ export {
 	type AcpInitializeResult,
 } from "./acp/index.js";
 export { MockAgentDriver } from "./drivers/mock-driver.js";
-export { ClaudeCodeDriver, probeClaudeCode, type ClaudeCodeDriverOptions } from "./drivers/claude-code.js";
+export { probeClaudeCode } from "./drivers/claude-catalog.js";
 export { ClaudeAcpDriver, hasClaudeAcpAdapter, type ClaudeAcpDriverOptions } from "./drivers/claude-acp-driver.js";
 export type { UniversalConversation, ActiveTurnState } from "./universal-types.js";

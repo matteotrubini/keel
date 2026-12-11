@@ -74,7 +74,7 @@ import {
 	subagentSpawnSpecOf,
 	type UniversalSubagentSpawnSpec,
 } from "./subagent-spawn-plan.js";
-import { probeClaudeCode } from "./drivers/claude-code.js";
+import { probeClaudeCode } from "./drivers/claude-catalog.js";
 import { hasClaudeAcpAdapter } from "./drivers/claude-acp-driver.js";
 import { CodexDriver, probeCodex } from "./drivers/codex.js";
 import type { UniversalSessionStore } from "./session-store.js";
@@ -767,8 +767,8 @@ export class UniversalSession implements DispatchSession {
 				.catch(() => {});
 		}
 
-		// 判据是**引擎身份**（claude-code），不是类：claude 引擎现在跑 ACP 驱动，instanceof
-		// ClaudeCodeDriver 永不命中，这条提示就成了死分支。CLI 是两条传输共同的前提，缺了要当场说。
+		// 判据是**引擎身份**（claude-code），不是类。ACP 适配器跑的仍是本机 `claude` CLI，
+		// 缺了要当场说，而不是等第一次开题才失败。
 		if (this.engine === "claude") {
 			void probeClaudeCode().then((probe) => {
 				if (this.disposed) return;

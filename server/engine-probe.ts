@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { VERSION } from "@earendil-works/pi-coding-agent";
 import { runProcess } from "./run-process.js";
 import type { EngineStatus } from "./protocol.js";
-import { probeClaudeCode } from "./universal/drivers/claude-code.js";
+import { probeClaudeCode } from "./universal/drivers/claude-catalog.js";
 import { probeCodex } from "./universal/drivers/codex.js";
 import { probeAgy } from "./universal/drivers/agy.js";
 import { probeOpenCode } from "./universal/drivers/opencode-acp-driver.js";
