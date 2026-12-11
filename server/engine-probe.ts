@@ -5,7 +5,7 @@ import { runProcess } from "./run-process.js";
 import type { EngineStatus } from "./protocol.js";
 import { probeClaudeCode } from "./universal/drivers/claude-catalog.js";
 import { probeCodex } from "./universal/drivers/codex-catalog.js";
-import { probeAgy } from "./universal/drivers/agy.js";
+import { probeAgy } from "./universal/drivers/agy-catalog.js";
 import { probeOpenCode } from "./universal/drivers/opencode-acp-driver.js";
 import { probeDsh } from "./universal/drivers/dsh-acp-driver.js";
 import { probePiAcp } from "./universal/drivers/pi-acp-driver.js";

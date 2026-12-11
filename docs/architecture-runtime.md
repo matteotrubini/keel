@@ -35,7 +35,7 @@
 
 ## 流式期的轮中注入：一种新的投递形态（#1138）
 
-回合正在跑时再塞一段文字，原先只有三种出路（排插队队列 / 排跟随队列 / 中断重发），现在多了一种：**真投进当前这一轮**。这四种出路的知识收在 `server/universal/live-delivery.ts` 的纯函数 `planLiveDelivery()`——没有 IO、不碰 `Conversation`，加引擎只改输入不改分支（与 `conversation-delivery.ts` 同一条思路：判定是纯函数，副作用留给调用方）。
+回合正在跑时再塞一段文字，原先只有三种出路（排插队队列 / 排跟随队列 / 中断重发），现在多了一种：**真投进当前这一轮**。这四种出路的知识收在 `server/universal/live-delivery.ts` 的纯函数 `planLiveDelivery()`——没有 IO、不碰 `Conversation`，加引擎只改输入不改分支（与内核的门同一条思路：判定是纯函数，副作用留给调用方）。
 
 两条不变式优先于一切：
 
@@ -48,22 +48,21 @@
 
 ## 压缩期的入站投递：一个门、一个队列、一个排空点（issues/929）
 
-往一个对话里塞文字只有四种可能：投进正在跑的一轮、开新一轮、**现在不能投（门关）**、对话没了。压缩是第三种——`session.prompt()` 在压缩期间直接抛错，而 `session.steer()` 只是把消息塞进「只有活轮才会取」的 steering 队列。旧实现让十几个调用点各自判断这件事，于是每多出一种门（压缩、等回话、过户）都会漏掉几处：子代理完成通知重试 8 秒后放弃、先把子代理记成「已通知」，`steer` 塞进一轮永远不会发生的队列，压缩结束后没人再送（issue #929 的两个症状）。
+往一个对话里塞文字只有四种可能：投进正在跑的一轮、开新一轮、**现在不能投（门关）**、对话没了。压缩是第三种——`session.prompt()` 在压缩期间直接抛错，而 `session.steer()` 只是把消息塞进「只有活轮才会取」的 steering 队列。旧实现让十几个调用点各自判断这件事，于是每多出一种门（压缩、等回话、过户）都会漏掉几处：完成通知 8 秒后放弃并谎报「已通知」，`steer` 塞进一轮永远不会发生的队列（issue #929）。
 
-现在只有两处知道这件事：
+现在只有两处知道这件事，且各自只有一个出口：
 
-- `server/conversation-delivery.ts` 是纯逻辑（不 import SDK、不碰 `Conversation`）：`deliveryMode()` 是唯一判定（`live / gated / idle / closed`），`ConversationDelivery` 是门关时唯一的去处（意图队列，按 tag 幂等、按 kind 合并）和门开时唯一的出口（`drain`：FIFO、可重入、撞上新关上的门就留着）。它允许用错误文案判定的**唯一**一处是 `isCompactionRejection()`。
-- `Conversation.compaction` 是门相位的**唯一写者**，事件溯源：工具请求时置 `queued`（此刻 SDK 的 `isCompacting` 还是 false，正是旧实现漏掉的窗口），`compaction_start` 转 `running`，`compaction_end`（含失败/取消）清空。旧的 `pendingCompaction` / `compactionState` / `turn.compactionPending` 三个字段合并成它；UI 横幅与手机通知只读投影（`compactionBanner()`）。
+- `packages/keel/src/domains/turns/gate.ts` 是**唯一**的门态判定：`turnGateOf(conv)` 只读两个字段（`acceptsTurns` / `compaction`），给出 `open / compacting / closed`；`TurnGatedError` 是「门关却有人喂轮」的唯一错误；`isCompactionRejection()` 是全仓**唯一**一处按 SDK 文案判定压缩拒收——两份正则的上一版已经分叉过。
+- `TurnRunner` 是唯一执行者：`start / steer / startCustom` 在入口统一 `assertGateOpen()`（门关即抛，**绝不触达 SDK**）；`deliver()` 把结论翻成真实回执——门关 → 留队（`queued`）或如实 `missed`，空闲 → **等 SDK 报告受理**才回 `started`（不 await 整轮），运行中 → 先判门再 steer。
+- `Conversation.setCompaction` 是门相位的**唯一写者**，且门有两相：`queued`（`compact_context` / `/compact` 请求时置位——此刻 SDK 的 `isCompacting` 还是 false，正是旧实现漏掉的窗口）与 `running`（`compaction_start` 置位，`compaction_end` 含失败/取消清空）。两相都关门，但**只有 `running` 上横幅**（`Conversation.compactionView()`）：`queued` 那段是「回合收口后才压」，提前亮进度条会从回合尾部一直亮到压缩结束。
 
-五条不变量（动这里之前先读）：**门关不提交**；**门开必排空**（失败与取消路径同样排空）；「已通知 / 轮次 +1 / 熔断额度 −1」只在投递被接受后写（`commitIntent`，提交点副作用）；`steer` 只投给活轮，其余入队（回执 `queued` 才是承诺）；门相位的写者唯一。
+四条不变量（动这里之前先读）：**门关不碰 SDK**；**门关只有两种结论**（留队，或如实 `missed` 让调用方转无头 / 报错）；**回执只在 SDK 受理后才说 `started`**（受理之后的失败属于这一轮，由 `onTurnSettled` 报——退化成 `missed` 会让上层把同一轮再跑一遍）；**排空点只由门开触发**（`compaction_end`；`/compact` 与手动压缩的失败路径在 `finally` 里清门并排空）。
 
-排空点是一个闭集：`compaction_end`、`executeCompaction` 的 `finally`（`compact()` 抛错时兜底开闸）、`agent_settled`、等回话解除（`setConsultWaiting(parent,false)`）、`bindSession` 结束（会话退役窗口的重投点，#958）、以及 `emitConversations()` 的对账兜底。所以新增压缩来源（软上限自动压缩、SDK 回合内自动压缩、分支摘要）自动被覆盖；新增一种门只需往 `deliveryMode()` 加一个谓词，不必再碰投递点——会话退役（`GateInput.retired` → `gated`，#958）就是这么加的。
-
-交互式 `prompt()` 在压缩期间也不再让人重发：**纯文本进同一条意图队列**（`kind: "user-prompt"`，tag 用正文，重复发送只排一条），`compaction_end` 排空时按「idle → 开新一轮」真送出去。语义跟直接发送对齐：`conv.autonomousTurnsWithoutUser = 0`、`wakeReason = "user"` 这些状态挪到提交点 `commitIntent`，压缩期间不预支；排队意图被丢弃（对话被关掉等）时如实报一条 warning，绝不静默。**带附件 / 引用 / 图片的不排队**：`buildAttachmentMessages`、画布引用、`@` 扫描都依赖当次会话状态，没法在排空时安全重放，仍当场拒绝并写明「等压缩结束后再发」。斜杠命令（要当场执行）与派活、目标执行者的路由同理不排队。
+留队只在一个地方：`PromptParking`（每对话一份，压缩期间停放完整 `TurnInput`；排空时多条合并成一条）。所有入站口都经过同一个 `park` 口：用户提示（`turn-submission.ts`）、系统旁述与定时唤醒（`client-runtime.ts`）、编辑重问（`dispatch-handlers.ts`）、子代理派活（`subagent-runtime.ts`）。**退役不留队**：队列的排空点只有压缩门开，退役对话永远等不到；那里 fail-closed 地回 `missed`，由宿主转成可见错误（`onTurnError` → `notice`）。
 
 前端因此多一条 ack：服务端入队后发 `{ type: "prompt_queued", conversationId, text }`，`web/src/optimistic-queue.ts` 的 `markOptimisticPromptEchoQueued()` 把对应的乐观回显标记为「已入队」。标记过的回显不再按 15 秒 TTL 回收（压缩常超过 15 秒，气泡先消失再冒出来比直接报错更糟），改由 `reconcileOptimisticPromptEchoes()` 在真正的 user 消息落账时按正文对账收掉；只留一个 10 分钟的安全上限，防止服务端丢意图时留下永久幽灵气泡。
 
-守卫：`tests/unit/delivery-gate-single-source.test.ts` 禁止别处直读 `isCompacting`、禁止手写 `deliverAs: "steer"`、禁止复活那三个旧字段，并给直连 `sendUserMessage` 的站点设上限；`tests/unit/delivery-gate-929.test.ts` 覆盖三个场景（父对话压缩期间子代理完成 → `compaction_end` 后补投一次；子代理压缩期间 `steer` → 门开后开新一轮；用户自己发的文本在压缩期间入队、门开后只发一次，带附件仍拒绝）；`tests/unit/optimistic-queue.test.ts` 覆盖「已入队回显不再按 TTL 消失」。
+守卫：`tests/unit/turn-gate.test.ts`（门态三值、四个入口零 SDK 调用、回执语义、文案单源、SDK 并入别人的轮时相位归还）与 `tests/unit/delivery-gate-single-source.test.ts`（判定只在 `gate.ts`、闸接在 `TurnRunner` 上、死门不许复活）；`tests/unit/optimistic-queue.test.ts` 覆盖「已入队回显不再按 TTL 消失」。宿主那套 `server/conversation-delivery.ts`（`deliveryMode()` / `ConversationDelivery`）已删：它零生产调用者、却仍被文档当 ★ 单源——守卫只断言文件里存在某段字，于是「守卫全绿、红线已假」。
 
 ## 插话与追问：一个 TurnInput、一个 SDK 投递口（#1110）
 
@@ -259,13 +258,13 @@ Claude Code、Codex、Agy 与 Durable 共用 Universal 会话里的 `AskUserWait
 
 ## Codex CLI 引擎
 
-`codex` 通过 `server/universal/drivers/codex.ts` 接入通用底座，使用本机安装的 `@openai/codex` CLI。安装后先在终端运行 `codex login`；认证与服务商配置沿用 `~/.codex/`（或 `CODEX_HOME`），设置页的 Pi/Claude 服务商密钥不会注入 Codex。模型与推理强度按会话选择，默认模型跟随 CLI 配置。
+`codex` 通过 `CodexAcpDriver`（`codex-acp` 适配器 → 本机 `@openai/codex` CLI）接入通用底座，目录（模型表 / 思考档 / CLI 探测）单源在 `drivers/codex-catalog.ts`；原来的 app-server 传输与它的 525 行测试已删除。安装后先在终端运行 `codex login`；认证与服务商配置沿用 `~/.codex/`（或 `CODEX_HOME`），设置页的 Pi/Claude 服务商密钥不会注入 Codex。模型与推理强度按会话选择，默认模型跟随 CLI 配置。
 
 驱动通过 `codex app-server --stdio` 接入线程、正文、思考、工具和用量事件，并开启 Default 模式的原生 `request_user_input`；线程 ID 随会话持久化以便续接。执行使用工作区写入沙盒，不绕过 Codex 的安全限制。Codex 不提供宿主工具审批、历史编辑或分叉；通用底座按能力声明隐藏这些入口。停止请求先中断对应 turn、结算待答问卷，再终止子进程并完成有界清理。
 
 ## Claude Code / Codex 原版接入约定
 
-**事实源**：`server/universal/acp/`（通用 ACP 连接、适配器解析与驱动基类）、`drivers/claude-acp-driver.ts`、`drivers/claude-catalog.ts`（Claude 目录单源：模型表 / 模型 id 解析 / 权限模式 / 思考档 / 技能 / spawn 环境）、`drivers/codex-acp-driver.ts`、`drivers/agy-acp-driver.ts`、`server/universal/host-slash-commands.ts`（宿主自管斜杠命令单源）、`drivers/codex.ts`、`drivers/codex-app-server.ts`、`server/universal/engine-mcp.ts`、`universal-attachments.ts`（`materializeUploads` / `describeCliAttachment`）。回归：`tests/unit/acp-layer.test.ts`、`claude-codex-acp-drivers.test.ts`、`agy-acp-driver.test.ts`、`claude-cli-probe.test.ts`、`codex-driver.test.ts`、`universal-commands.test.ts`（第 4 组）、`universal-attachments.test.ts`。
+**事实源**：`server/universal/acp/`（通用 ACP 连接、适配器解析与驱动基类）、`drivers/claude-acp-driver.ts`、`drivers/claude-catalog.ts`（Claude 目录单源：模型表 / 模型 id 解析 / 权限模式 / 思考档 / 技能 / spawn 环境）、`drivers/codex-acp-driver.ts`、`drivers/agy-acp-driver.ts`、`server/universal/host-slash-commands.ts`（宿主自管斜杠命令单源）、`drivers/codex-catalog.ts`、`drivers/agy-catalog.ts`、`server/universal/engine-mcp.ts`、`universal-attachments.ts`（`materializeUploads` / `describeCliAttachment`）。回归：`tests/unit/acp-layer.test.ts`、`claude-codex-acp-drivers.test.ts`、`agy-acp-driver.test.ts`、`claude-cli-probe.test.ts`、`codex-catalog.test.ts`、`agy-catalog.test.ts`、`universal-commands.test.ts`（第 4 组）、`universal-attachments.test.ts`。
 
 - **`claude` 引擎只有一个传输：ACP**：`server/index.ts` 只用 `ClaudeAcpDriver`（`claude-agent-acp` 适配器 → 本机 `claude`）。原来并存的 stream-json 传输（`drivers/claude-code.ts`）已删除——它既无生产调用者，也让同一件事长出两套语义（图片 / MCP / 斜杠命令走 CLI 参数 vs ACP 通道），测试还被绑在那条死路径上。目录事实留在 `claude-catalog.ts`（含 `probeClaudeCode`），CLI 是否可用的探测是选引擎的判据。**ACP 侧图片是 `session/prompt` 的 `image` 块、MCP 是 `session/new` 的 `mcpServers`、斜杠命令是 `available_commands_update`**；给 claude 加能力只改这一条路径。
 - **目录只有一个写者**：模型表、`<provider>/<model>` 拆解（`splitClaudeModelId`）、权限模式、思考档、技能扫描、spawn 环境、CLI 探测（`probeClaudeCode`）都在 `claude-catalog.ts`。驱动只是它的消费者：曾经「驱动为了拿目录去 `new` 一台永远不会跑的 CLI 驱动」会造出两份可变状态（驱动里的 model/thinking + 目录副本，靠手写同步）。
@@ -427,7 +426,7 @@ bash 工具执行前后各拍一次监听快照（`snapshotListeningPorts`，Win
 - **增量读游标按消费者分**（`readNew(id, { consumer })`）：`bg_task(action:"status", incremental:true)` 把对话 id 作为消费者传下来，同一份日志被两个对话同时轮询时各读各的；共用一条游标就会互相偷输出（A 读过的，B 再也看不到）。
 - **快照只有一个形状**：视图（`ClientJobs`）直接交出注册表的 `BgTaskSnapshot`，没有中间的「兼容快照」。旧名字（`state`/`label`/`since`/`logPath`）只在**内核边界** `toJobInfo()` 里翻一次（外部引擎与 `bg_task` 的 `BackgroundJobInfo` 仍用这套叫法）。为什么删：`state` 二态把 failed/killed 压成 `exited`，下游只能靠 `error.startsWith("timeout after")` 反解终态原因——措辞一改（或本地化）就静默失效。现在终态原因是注册表写下的事实字段 `reason`，投影只走 `bgJobRow`。守卫：`tests/unit/bg-tasks-wiring.test.ts`（模块代码里不再出现 `JobSnapshotCompat` / `CompatJobRegistry`、`client.ts` 不许再反解 error 文案）。
 - **远程工作区没有后台任务**：注册表只 spawn 本地进程（远端 pid / 日志 / 存活探测都不在同一套语义里），所以 `background=true` 与 `waitMs` 在远程**明确报错**，不静默退化成前台阻塞（那样模型会以为任务在后台跑，实际这次调用一直等到超时）。报错里给可执行的替代：自己以 detached 方式起（`nohup <cmd> > /tmp/<name>.log 2>&1 &`）再用 `read` 跟日志——它不会出现在后台任务面板、也没有退出通知。
-- **终态只报告，不投递**：`onTerminal` 是挂点，真正喂给会话必须走 `server/conversation-delivery.ts` 的门 + `packages/keel/src/session-turns.ts` 的唯一出口（禁直连 `sendUserMessage` / `session.steer`）。
+- **终态只报告，不投递**：`onTerminal` 是挂点，真正喂给会话必须走 `packages/keel/src/domains/turns/gate.ts` 的门（`TurnRunner`）+ `packages/keel/src/session-turns.ts` 的唯一出口（禁直连 `sendUserMessage` / `session.steer`）。
 - **前台等待不是后台任务**（`ClientJobs.runJobWithWait`，唯一实现）：`bash({waitMs})` 的语义是「先前台跑，跑不完才转后台」。等待窗口内跑完的命令结果随那次工具调用返回 → 记录当场 `forget()`（记录 + 日志一起删、不发终态通知），面板/徽标/`maxRetained` 里都不该有一条「已完成」；只有真超时的才 `promote()` 成正式任务（此刻才进面板、退出才通知）。等待中的记录带 `foreground` 标记：不进 `list()/listAll()`、不发 `onProgress`、**不落 metadata**（重启后无需对账，老版本落下的 `foreground` 残骸由 `reconcile()` 丢弃），只有调用方失联时才由 `pruneTerminal()` 在 5 分钟宽限后兜底删除。等待窗口与中止两条路都钉住了：`waitMs` 在注册表边界夹到 `setTimeout` 上限（2^31-1，超了会被 Node 夹成 1ms，「先前台等一会儿」当场变成「立刻转后台」）；`signal` 进来就已是 `aborted` 时走中止分支，不允许在定时器初始化前读它（曾经的 `Cannot access 'timer' before initialization`）。**调方中止 ≠ 转后台**：中止时等进程收干净就把记录连同日志 `forget()`，回执带 `aborted: true`；只回 `completed: false` 会让工具面把 ESC 说成「已转后台」，转录里于是多出一条永远不会有人通知的 `running` 行。**曾经的坑**：每条 `waitMs` 调用都留下一行终态记录，面板长期攒着上百条用户从没起过的「已完成」——自动清理只在阈值（默认关）后才删，看起来就是「从不清理」。
 - **红线遵守**：子进程只走 `server/spawn-child.ts`（异步 spawn + 一个 `stop()` 收整棵树，禁同步子进程）；metadata 只走 `packages/keel/src/versioned-doc.ts`（认不出版本/形状就拒写、不写回，`parseTaskMetadata` 返回 `null` 即 foreign）；定时器一律 1s `setInterval` + `unref`（不用远期 `setTimeout`）。终态保留上限默认 200 条，超出按**结束时间**把最旧的连 metadata 带输出一起删（运行中的永远不动；按开始时间淘汰会把长跑任务刚结束的日志立刻删掉）。时间维度由面板「自动清理」负责：`pruneTerminalOlderThan(thresholdMs)` 按 `endTime`（缺省 `startTime`）批量过期终态记录，只触发一次 `onChange`。
 

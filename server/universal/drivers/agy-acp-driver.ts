@@ -1,7 +1,7 @@
 import type { AgentCapabilities, DriverModelInfo } from "../driver-base.js";
 import { resolveEngineCliLaunch } from "../../engine-cli.js";
 import { AcpAgentDriver, type AcpConnection, type AcpInitializeResult, type AcpLaunchSpec } from "../acp/index.js";
-import { AgyDriver, type AgyDriverOptions } from "./agy.js";
+import { AgyCatalog, type AgyCatalogOptions } from "./agy-catalog.js";
 
 const AGY_EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
@@ -20,17 +20,17 @@ export class AgyAcpDriver extends AcpAgentDriver {
 		mcpTransport: "http",
 	};
 
-	private readonly catalog: AgyDriver;
+	private readonly catalog: AgyCatalog;
 	private model = "default";
 	private thinkingLevel = "medium";
 	private thinkingLevelExplicit = false;
 
 	constructor(
 		cwd: string,
-		private readonly options: AgyDriverOptions = {},
+		private readonly options: AgyCatalogOptions = {},
 	) {
 		super(cwd, options);
-		this.catalog = new AgyDriver(cwd, options);
+		this.catalog = new AgyCatalog(cwd, options);
 	}
 
 	protected override get acpLabel(): string {
@@ -111,6 +111,5 @@ export class AgyAcpDriver extends AcpAgentDriver {
 
 	override async dispose(): Promise<void> {
 		await super.dispose();
-		await this.catalog.dispose();
 	}
 }
