@@ -937,7 +937,11 @@ export interface UiHostMetrics {
 	memoryPercent: number;
 }
 
-import type { AgentEngineCapabilities, DshPermissionOption, UiAgentPreset } from "../../../server/core/contracts/protocol.js";
+import type {
+	AgentEngineCapabilities,
+	DshPermissionOption,
+	UiAgentPreset,
+} from "../../../server/core/contracts/protocol.js";
 export type { AgentEngineCapabilities, DshPermissionOption, UiAgentPreset };
 
 export type EngineId = import("./engine-catalog.js").NativeCliEngineId;

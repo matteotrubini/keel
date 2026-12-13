@@ -8,7 +8,10 @@ import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LEGACY_SUBAGENT_NOTICE_HEADER_EN, SUBAGENT_NOTICE_HEADER } from "../../server/core/runtime/subagent-notices.js";
+import {
+	LEGACY_SUBAGENT_NOTICE_HEADER_EN,
+	SUBAGENT_NOTICE_HEADER,
+} from "../../server/core/runtime/subagent-notices.js";
 import { SCAN_ROOTS, isShim, walkTypeScript } from "../helpers/guard-roots.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));

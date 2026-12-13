@@ -1,6 +1,10 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { acceptsTurns, Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import {
+	acceptsTurns,
+	Conversation,
+	ConversationRegistry,
+} from "../../server/core/runtime/kernel/conversation/index.js";
 import {
 	createSessionEntityHandlers,
 	type SessionEntityOptions,

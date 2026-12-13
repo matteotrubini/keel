@@ -17,7 +17,11 @@ import {
 } from "../../server/core/contracts/path-boundary.js";
 
 /** 假文件系统：`link` 指向区外；其余路径就是自身。 */
-function envWithLinks(cwd: string, links: Record<string, string>, platform: "win32" | "posix" = "posix"): PathBoundaryEnv {
+function envWithLinks(
+	cwd: string,
+	links: Record<string, string>,
+	platform: "win32" | "posix" = "posix",
+): PathBoundaryEnv {
 	return {
 		cwd,
 		platform,

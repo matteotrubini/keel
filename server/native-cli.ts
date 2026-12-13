@@ -11,11 +11,7 @@ import { nativeCliModelLaunch, withClaudeSettingsEnv, type NativeCliModelConnect
 import { resolveCliExecutableLaunch, resolveEngineCliLaunch } from "./engine-cli.js";
 import { isAbsoluteWirePath, wireToAbs } from "./files-service.js";
 
-import {
-	NATIVE_CLI_ENTRY,
-	parseNativeCliMetadata,
-	validateNativeCliConfig,
-} from "./core/runtime/native-cli-meta.js";
+import { NATIVE_CLI_ENTRY, parseNativeCliMetadata, validateNativeCliConfig } from "./core/runtime/native-cli-meta.js";
 
 /** 原生 CLI 元数据的校验与解析单源在 keel（`native-cli-meta.ts`）：这里只再导出一遍。 */
 export { NATIVE_CLI_ENTRY, parseNativeCliMetadata, validateNativeCliConfig };

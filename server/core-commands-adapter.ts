@@ -1,9 +1,5 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import type {
-	SlashCommandActions,
-	SlashCommandSinks,
-	SlashCommandsPort,
-} from "./core/runtime/contracts/commands.js";
+import type { SlashCommandActions, SlashCommandSinks, SlashCommandsPort } from "./core/runtime/contracts/commands.js";
 import { SlashCommandsService, parseSlash, type SlashHost } from "./slash-commands.js";
 import { runTurn } from "./session-turns.js";
 import type { PluginCommandDef } from "./plugins.js";

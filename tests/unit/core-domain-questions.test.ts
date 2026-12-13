@@ -369,7 +369,10 @@ describe("adapters/tools/ask-question · 工具定义", () => {
 
 describe("adapters/tools/ask-question · 分层", () => {
 	it("适配器不直连 domains、也不引用 SDK（两个方向都只走窄口与叶子实现）", () => {
-		const source = readFileSync(join(root, "server", "core", "runtime", "adapters", "tools", "ask-question.ts"), "utf8");
+		const source = readFileSync(
+			join(root, "server", "core", "runtime", "adapters", "tools", "ask-question.ts"),
+			"utf8",
+		);
 		const importLines = source.split("\n").filter((line) => line.startsWith("import "));
 		expect(importLines.join("\n")).not.toMatch(/domains|@earendil-works/);
 	});

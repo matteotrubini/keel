@@ -48,7 +48,9 @@ describe("思考档位词表：单源", () => {
 	});
 
 	it("旧导出面仍在（subagent-templates 与前端常量都只是再导）", () => {
-		expect(readFileSync(join(ROOT, "server/core/runtime/subagent-templates.ts"), "utf8")).toContain("thinking-levels.js");
+		expect(readFileSync(join(ROOT, "server/core/runtime/subagent-templates.ts"), "utf8")).toContain(
+			"thinking-levels.js",
+		);
 		const web = readFileSync(join(ROOT, "web/src/thinking-levels.ts"), "utf8");
 		expect(web).toContain("THINKING_LEVELS");
 		expect(web).not.toMatch(FULL_SET);

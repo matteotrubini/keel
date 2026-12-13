@@ -1,10 +1,5 @@
 import { CoreEngineNotReadyError } from "./core/runtime/contracts/core-engine-errors.js";
-import type {
-	GoalPrefs,
-	GoalRunPort,
-	GoalStartOptions,
-	GoalWizardOptions,
-} from "./core/runtime/contracts/goals.js";
+import type { GoalPrefs, GoalRunPort, GoalStartOptions, GoalWizardOptions } from "./core/runtime/contracts/goals.js";
 import { DEFAULT_GOAL_PREFS, goalStatusOfPrefs } from "./core/runtime/domains/goals/index.js";
 import type { GoalRunSinks } from "./core/runtime/domains/goals/index.js";
 import { resolveServerLang, type ServerLang } from "./core/runtime/i18n.js";

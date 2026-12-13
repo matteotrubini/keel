@@ -10,10 +10,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_AGENT_TOOL_ENTRIES } from "../../server/core/contracts/tool-catalog.js";
-import {
-	BUILTIN_TOOL_DESCRIPTIONS,
-	BUILTIN_TOOL_SUMMARY,
-} from "../../server/core/contracts/tool-descriptions.js";
+import { BUILTIN_TOOL_DESCRIPTIONS, BUILTIN_TOOL_SUMMARY } from "../../server/core/contracts/tool-descriptions.js";
 
 const read = (p: string) => readFileSync(p, "utf8");
 

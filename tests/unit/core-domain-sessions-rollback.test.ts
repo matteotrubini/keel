@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
 import type { MessageEditSession, TurnEntry } from "../../server/core/runtime/contracts/turns.js";
-import { createSessionRollbacks, type SessionRollbackOptions } from "../../server/core/runtime/domains/sessions/index.js";
+import {
+	createSessionRollbacks,
+	type SessionRollbackOptions,
+} from "../../server/core/runtime/domains/sessions/index.js";
 import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 

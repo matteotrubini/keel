@@ -186,7 +186,8 @@ function buildImportGraph(): { targets: string[]; imported: Set<string>; reexpor
  * 新建模块若挂不上生产依赖图，必须真正接线而不是塞进这张表。
  */
 const KNOWN_ORPHANS: Record<string, string> = {
-	"server/core/contracts/delivery-semantics.ts": "跨引擎投递语义的共同词汇：只由 tests/unit/delivery-semantics.test.ts 对齐两个引擎的判据，按设计不进生产调用链",
+	"server/core/contracts/delivery-semantics.ts":
+		"跨引擎投递语义的共同词汇：只由 tests/unit/delivery-semantics.test.ts 对齐两个引擎的判据，按设计不进生产调用链",
 	"server/context-budget-runner.ts": "0.123 重写后尚未重新接入内核的上下文预算执行器",
 	"server/context-usage.ts": "旧版上下文用量统计实现，内核侧改由 adapters/sdk/session-stats 提供",
 	"server/core-state-adapter.ts": "迁移期适配层实现，当前仅由单测覆盖",
