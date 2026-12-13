@@ -1,7 +1,7 @@
 import type { SlashCommandInfo } from "../types";
 import { useT } from "../i18n";
 import { HostIcon } from "../host-icon";
-import { ENGINE_CATALOG } from "../../../packages/keel/src/engine-catalog";
+import { ENGINE_CATALOG } from "../../../server/core/runtime/engine-catalog";
 
 export interface SlashHelpModalProps {
 	engine?: string;

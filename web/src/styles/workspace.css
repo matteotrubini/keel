@@ -392,7 +392,8 @@
 	position: sticky;
 	bottom: 0;
 	z-index: 1;
-	background: var(--bg-elev);
+	/* 只加浮起阴影，底色必须留给 .primary 的 --button-primary-bg：
+	   在这里改成面板底色会让继承来的 --button-primary-fg（反色前景）落到深色面板上，字直接消失。 */
 	box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.75);
 }
 

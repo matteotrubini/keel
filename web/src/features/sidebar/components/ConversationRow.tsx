@@ -11,7 +11,14 @@ import { normalizeSessionPathKey } from "../../../use-chat";
 import { categorizeTitle, type SessionMenuTarget } from "../model";
 import type { RowConv } from "../project-tree";
 import { rowErrorTitle, rowIsActive, rowStatusOf, type RowActivityFacts, type RowStatusKind } from "../row-status";
-import { EngineGlyph, RowMain, RowStatusIndicator, SubagentTreeBadge, subagentVerdictBadge } from "./RowWidgets";
+import {
+	EngineGlyph,
+	RowMain,
+	RowStatusIndicator,
+	SubagentTreeBadge,
+	handoffBadge,
+	subagentVerdictBadge,
+} from "./RowWidgets";
 
 export interface ConversationRowProps {
 	item: ConvRowItem;
@@ -300,6 +307,7 @@ export function ConversationRow({
 							</span>
 						)}
 
+						{handoffBadge(c, t)}
 						{subagentVerdictBadge(c, t)}
 
 						<RowStatusIndicator

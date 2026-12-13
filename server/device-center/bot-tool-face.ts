@@ -1,4 +1,4 @@
-import type { BotToolFace } from "../../packages/keel/src/contracts/bots.js";
+import type { BotToolFace } from "../core/runtime/contracts/bots.js";
 import { getBotChatExecutionCapability, refreshBotChatMemory } from "./bot-chat.js";
 import { getBotExecution, isBotExecutionRegistered, type BotExecutionCapability } from "./bot-execution.js";
 import { makeDeviceCollabTool } from "./collab-tool.js";

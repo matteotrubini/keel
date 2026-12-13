@@ -1,28 +1,36 @@
 {
-	"compilerOptions": {
-		"target": "ES2022",
-		"module": "ESNext",
-		"moduleResolution": "bundler",
-		"lib": ["ES2023", "DOM", "DOM.Iterable"],
-		"jsx": "react-jsx",
-		"strict": true,
-		"esModuleInterop": true,
-		"skipLibCheck": true,
-		"forceConsistentCasingInFileNames": true,
-		"noEmit": true,
-		"allowJs": true,
-		"resolveJsonModule": true,
-		"types": ["node", "vitest/globals"]
-	},
-	"include": [
-		"tests/unit/**/*.ts",
-		"tests/browser/**/*.ts",
-		"tests/e2e-pw/**/*.ts",
-		"server/**/*.ts",
-		"shared/**/*.ts",
-		"web/src/skill-block.ts",
-		"web/src/components/scroll-classify.ts",
-		"web/src/build-id.d.ts",
-		"web/src/css-import.d.ts"
-	]
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "types": [
+      "node",
+      "vitest/globals"
+    ]
+  },
+  "include": [
+    "tests/unit/**/*.ts",
+    "tests/browser/**/*.ts",
+    "tests/e2e-pw/**/*.ts",
+    "server/**/*.ts",
+    "shared/**/*.ts",
+    "web/src/skill-block.ts",
+    "web/src/components/scroll-classify.ts",
+    "web/src/build-id.d.ts",
+    "web/src/css-import.d.ts",
+    "server/core/contracts/**/*.ts"
+  ]
 }

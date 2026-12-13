@@ -14,9 +14,9 @@ import type { BaseAgentDriver } from "./driver-base.js";
 import type { QueuedMessageEntry } from "../queue-utils.js";
 import type { UiContentBlock, UiMessage, UiToolCallBlock } from "../protocol.js";
 import type { UniversalConversation } from "./universal-types.js";
-import type { PluginTurnTimer } from "../../packages/keel/src/plugin-run-timing.js";
-import { formatToolArgumentsText } from "../../packages/keel/src/tool-args-text.js";
-import { danglingToolResultText, findDanglingToolCalls } from "../../packages/keel/src/dangling-tools.js";
+import type { PluginTurnTimer } from "../core/runtime/plugin-run-timing.js";
+import { formatToolArgumentsText } from "../core/runtime/tool-args-text.js";
+import { danglingToolResultText, findDanglingToolCalls } from "../core/runtime/dangling-tools.js";
 import { messageTextWithQuotes } from "../text-quote.js";
 
 /** 重建上下文的前缀上限：超过就只留最后一段（宁可丢早期上下文，也不许把首包撑成超时）。 */
@@ -43,7 +43,7 @@ export function buildRebuiltContext(messages: readonly UiMessage[]): string {
 
 /**
  * `argumentsText` 字段本身：没有入参时**不写这个键**（`{}` 会让「无参」与「参数没送到」同形，#1136）。
- * 判定与格式化单源在 `packages/keel/src/tool-args-text.ts`。
+ * 判定与格式化单源在 `server/core/runtime/tool-args-text.ts`。
  */
 export function argumentsField(args: unknown): { argumentsText?: string } {
 	const text = formatToolArgumentsText(args);

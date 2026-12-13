@@ -1,7 +1,7 @@
 import type { UiMessage, UiState } from "../../web/src/types.js";
 
 /**
- * 黄金快照夹具工厂：产出符合 `packages/keel/src/protocol.ts` 的最小合法 `UiState`，
+ * 黄金快照夹具工厂：产出符合 `server/core/runtime/protocol.ts` 的最小合法 `UiState`，
  * 供浏览器组件测试与无后端沙盒直接消费。
  */
 export function makeUiState(overrides: Partial<UiState> = {}): UiState {

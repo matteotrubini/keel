@@ -15,7 +15,7 @@
  *   · metadata 只走 `versioned-doc`（见 `./durable.ts`）；
  *   · **一个注册表一个 1s ticker**（`setInterval` + `unref`，有运行中的任务才开），超时 / 空闲看门狗 / 进度提醒 /
  *     收尾看门狗全从这里过一遍 —— 不给每个任务各挂一条定时器，也不设远期 `setTimeout`（>6h 分片红线的正解）；
- *   · **终态只报告，不投递**：`onTerminal` 只是挂点，真正喂给会话要走 `conversation-delivery` + `session-turns`。
+ *   · **终态只报告，不投递**：`onTerminal` 只是挂点，真正喂给会话要走 `TurnRunner`（门 + 回执）+ `session-turns`（唯一出口）。
  */
 import type { ChildProcess } from "node:child_process";
 import { createWriteStream } from "node:fs";

@@ -4,17 +4,17 @@ import type {
 	NativeCliLaunched,
 	NativeCliPort,
 	NativeCliTarget,
-} from "../../packages/keel/src/contracts/native-cli.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import type { DispatchSession } from "../../packages/keel/src/engine-service.js";
+} from "../../server/core/runtime/contracts/native-cli.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import type { DispatchSession } from "../../server/core/runtime/engine-service.js";
 import {
 	createNativeCliHandlersFor,
 	type NativeCliHandlers,
 	type NativeCliRuntime,
-} from "../../packages/keel/src/app/native-cli-handlers.js";
+} from "../../server/core/runtime/app/native-cli-handlers.js";
 
 type Call = [name: string, ...args: unknown[]];
 

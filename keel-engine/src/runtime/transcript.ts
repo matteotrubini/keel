@@ -1,46 +1,37 @@
-import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { CoreMessage } from "../transport/types.js";
+import { projectMessages } from "./replay.js";
+import { systemClock, systemIds, type Clock, type IdFactory } from "./clock.js";
+import {
+	TRANSCRIPT_SCHEMA_VERSION,
+	isSupportedTranscriptHeader,
+	type TranscriptCompactionEntry,
+	type TranscriptCustomEntry,
+	type TranscriptHeader,
+	type TranscriptMessageEntry as SchemaMessageEntry,
+} from "../../../server/core/contracts/transcript-schema.js";
 
-export const TRANSCRIPT_SCHEMA_VERSION = 1;
+export {
+	TRANSCRIPT_SCHEMA_VERSION,
+	isSupportedTranscriptHeader,
+	type TranscriptCompactionEntry,
+	type TranscriptCustomEntry,
+	type TranscriptHeader,
+};
 
-export interface TranscriptHeader {
-	readonly type: "header";
-	readonly schemaVersion: number;
-	readonly sessionId: string;
-	readonly cwd?: string;
-	readonly parentSession?: string;
-	readonly createdAt: number;
+/** 时间 / id 注入（可选）：不传就是系统时钟与随机 id。 */
+export interface TranscriptIoOptions {
+	readonly clock?: Clock;
+	readonly ids?: IdFactory;
 }
 
-export interface TranscriptMessageEntry {
-	readonly type: "message";
-	readonly id: string;
-	readonly parentId: string | null;
-	readonly message: CoreMessage;
-	readonly timestamp: number;
+function resolveIo(options: TranscriptIoOptions): { clock: Clock; ids: IdFactory } {
+	return { clock: options.clock ?? systemClock, ids: options.ids ?? systemIds };
 }
 
-export interface TranscriptCompactionEntry {
-	readonly type: "compaction";
-	readonly id: string;
-	readonly parentId: string | null;
-	readonly summary: string;
-	/** 压缩后从哪一条消息起保留（null 表示仅保留摘要）。 */
-	readonly keepFromId: string | null;
-	readonly timestamp: number;
-}
-
-export interface TranscriptCustomEntry {
-	readonly type: "custom";
-	readonly id: string;
-	readonly parentId: string | null;
-	readonly customType: string;
-	readonly data: unknown;
-	readonly timestamp: number;
-}
-
+/** 消息条目在**本实现**里的体：keel 的 `CoreMessage`（信封形状来自契约包）。 */
+export type TranscriptMessageEntry = SchemaMessageEntry<CoreMessage>;
 export type TranscriptEntry = TranscriptMessageEntry | TranscriptCompactionEntry | TranscriptCustomEntry;
 
 export class UnsupportedTranscriptVersionError extends Error {
@@ -144,7 +135,31 @@ function parseHeader(rawLine: string, filePath: string): TranscriptHeader {
  * - 每条条目挂在 `parentId` 上，当前活跃分支由 `leafId` 指向；
  * - 压缩节点（`compaction`）追加在树上，不破坏历史；恢复上下文时自动从最近压缩点拼接摘要 + 尾消息。
  */
-export class Transcript {
+/**
+ * 转录端口：`AgentSession` 只需要这几件事（读当前分支 / 追加消息、压缩、自定义条目）。
+ * 有了它，换存储（内存、keel-native、其它引擎的历史导入）不用动运行时。
+ *
+ * `fork` 是**可选能力**：分叉是宿主可见能力（侧栏"从这轮分叉"），留在具体实现里会让"换存储
+ * 就悄悄失去分叉"。所以它进端口，但保持可选：不能分叉的实现显式缺席，调用方据此降级（返回空）。
+ * 落盘与租约仍是实现细节（`options` 只露 `sessionId`）。
+ */
+export interface TranscriptStore {
+	readonly sessionId: string;
+	getEntries(): readonly TranscriptEntry[];
+	getBranchPath(targetLeafId?: string | null): TranscriptEntry[];
+	getActiveMessages(): CoreMessage[];
+	appendMessage(message: CoreMessage): Promise<TranscriptMessageEntry>;
+	appendCompaction(summary: string, keepFromId: string | null): Promise<TranscriptCompactionEntry>;
+	appendCustom(customType: string, data: unknown): Promise<TranscriptCustomEntry>;
+	/**
+	 * 把 `leafId` 那条分支写进一份新存储并返回它。`sessionId` 是**期望的新会话 id**：
+	 * 文件名由 id 推出（`<id>.jsonl`），实现若自行铸 id 会产生"文件与头部 id 不一致"的断头。
+	 */
+	fork?(leafId: string, targetFile: string, options?: { readonly sessionId?: string }): Promise<TranscriptStore>;
+	/** 可选：带租约的实现在这里释放写租约（内存实现没有）。 */
+	release?(): void;
+}
+export class Transcript implements TranscriptStore {
 	private header: TranscriptHeader;
 	private readonly entries: TranscriptEntry[] = [];
 	private readonly byId = new Map<string, TranscriptEntry>();
@@ -152,26 +167,37 @@ export class Transcript {
 	private filePath: string | null;
 	private lease: TranscriptLease | null;
 
-	private constructor(header: TranscriptHeader, filePath: string | null, lease: TranscriptLease | null) {
+	private readonly clock: Clock;
+	private readonly ids: IdFactory;
+
+	private constructor(
+		header: TranscriptHeader,
+		filePath: string | null,
+		lease: TranscriptLease | null,
+		io: { clock: Clock; ids: IdFactory },
+	) {
 		this.header = header;
 		this.filePath = filePath;
 		this.lease = lease;
+		this.clock = io.clock;
+		this.ids = io.ids;
 	}
 
-	static inMemory(options: { sessionId?: string; cwd?: string } = {}): Transcript {
+	static inMemory(options: TranscriptIoOptions & { sessionId?: string; cwd?: string } = {}): Transcript {
+		const io = resolveIo(options);
 		const header: TranscriptHeader = {
 			type: "header",
 			schemaVersion: TRANSCRIPT_SCHEMA_VERSION,
-			sessionId: options.sessionId ?? randomUUID(),
+			sessionId: options.sessionId ?? io.ids.next(),
 			...(options.cwd ? { cwd: options.cwd } : {}),
-			createdAt: Date.now(),
+			createdAt: io.clock.now(),
 		};
-		return new Transcript(header, null, null);
+		return new Transcript(header, null, null, io);
 	}
 
 	static async create(
 		filePath: string,
-		options: {
+		options: TranscriptIoOptions & {
 			sessionId?: string;
 			cwd?: string;
 			parentSession?: string;
@@ -180,20 +206,21 @@ export class Transcript {
 		} = {},
 	): Promise<Transcript> {
 		const abs = resolve(filePath);
-		const owner = options.owner ?? randomUUID();
-		const lease = options.leases ? options.leases.claim(abs, owner) : null;
+		const io = resolveIo(options);
+		// 没有租约表就不该消耗 id：id 是引擎产出的确定性资源，白拿一个会让日志对不上。
+		const lease = options.leases ? options.leases.claim(abs, options.owner ?? io.ids.next()) : null;
 		const header: TranscriptHeader = {
 			type: "header",
 			schemaVersion: TRANSCRIPT_SCHEMA_VERSION,
-			sessionId: options.sessionId ?? randomUUID(),
+			sessionId: options.sessionId ?? io.ids.next(),
 			...(options.cwd ? { cwd: options.cwd } : {}),
 			...(options.parentSession ? { parentSession: options.parentSession } : {}),
-			createdAt: Date.now(),
+			createdAt: io.clock.now(),
 		};
 		try {
 			await mkdir(dirname(abs), { recursive: true });
 			await writeFile(abs, serializeLine(header), "utf8");
-			return new Transcript(header, abs, lease);
+			return new Transcript(header, abs, lease, io);
 		} catch (error) {
 			lease?.release();
 			throw error;
@@ -202,7 +229,7 @@ export class Transcript {
 
 	static async open(
 		filePath: string,
-		options: { leases?: TranscriptLeaseRegistry; owner?: string } = {},
+		options: TranscriptIoOptions & { leases?: TranscriptLeaseRegistry; owner?: string } = {},
 	): Promise<Transcript> {
 		const abs = resolve(filePath);
 		let exists = false;
@@ -226,10 +253,11 @@ export class Transcript {
 		// 版本门禁优先于租约与写入：看不懂的版本直接拒读，一个字节都不改。
 		const header = parseHeader(lines[0]!, abs);
 
-		const owner = options.owner ?? randomUUID();
-		const lease = options.leases ? options.leases.claim(abs, owner) : null;
+		const io = resolveIo(options);
+		// 没有租约表就不该消耗 id：id 是引擎产出的确定性资源，白拿一个会让日志对不上。
+		const lease = options.leases ? options.leases.claim(abs, options.owner ?? io.ids.next()) : null;
 
-		const transcript = new Transcript(header, abs, lease);
+		const transcript = new Transcript(header, abs, lease, io);
 		for (let i = 1; i < lines.length; i++) {
 			const entry = JSON.parse(lines[i]!) as TranscriptEntry;
 			transcript.entries.push(entry);
@@ -273,53 +301,17 @@ export class Transcript {
 	}
 
 	/**
-	 * 从当前分支重建喂给模型的消息数组：
-	 * 若分支上存在压缩节点，则以最近一次压缩摘要替代其之前的历史，再拼接 `keepFromId` 之后保留的消息。
+	 * 从当前分支重建喂给模型的消息数组：**唯一实现是 `projectMessages`（重放单源）**——
+	 * 实时会话与离线重放走同一条路，恢复 / 分叉才不会和跑起来的样子分家。
 	 */
 	getActiveMessages(): CoreMessage[] {
-		const branch = this.getBranchPath();
-		let lastCompactIdx = -1;
-		for (let i = branch.length - 1; i >= 0; i--) {
-			if (branch[i]!.type === "compaction") {
-				lastCompactIdx = i;
-				break;
-			}
-		}
-
-		if (lastCompactIdx < 0) {
-			return branch.filter((e): e is TranscriptMessageEntry => e.type === "message").map((e) => e.message);
-		}
-
-		const compact = branch[lastCompactIdx] as TranscriptCompactionEntry;
-		const out: CoreMessage[] = [
-			{
-				role: "user",
-				content: `[Conversation Summary]\n${compact.summary}`,
-				timestamp: compact.timestamp,
-			},
-		];
-
-		if (compact.keepFromId) {
-			const keepStart = branch.findIndex((e, idx) => idx < lastCompactIdx && e.id === compact.keepFromId);
-			if (keepStart >= 0) {
-				for (let i = keepStart; i < lastCompactIdx; i++) {
-					const e = branch[i]!;
-					if (e.type === "message") out.push(e.message);
-				}
-			}
-		}
-
-		for (let i = lastCompactIdx + 1; i < branch.length; i++) {
-			const e = branch[i]!;
-			if (e.type === "message") out.push(e.message);
-		}
-		return out;
+		return projectMessages(this.getBranchPath());
 	}
 
 	async appendMessage(message: CoreMessage): Promise<TranscriptMessageEntry> {
 		const entry: TranscriptMessageEntry = {
 			type: "message",
-			id: randomUUID(),
+			id: this.ids.next(),
 			parentId: this.leafId,
 			message,
 			timestamp: message.timestamp,
@@ -331,11 +323,11 @@ export class Transcript {
 	async appendCompaction(summary: string, keepFromId: string | null): Promise<TranscriptCompactionEntry> {
 		const entry: TranscriptCompactionEntry = {
 			type: "compaction",
-			id: randomUUID(),
+			id: this.ids.next(),
 			parentId: this.leafId,
 			summary,
 			keepFromId,
-			timestamp: Date.now(),
+			timestamp: this.clock.now(),
 		};
 		await this.appendEntry(entry);
 		return entry;
@@ -344,11 +336,11 @@ export class Transcript {
 	async appendCustom(customType: string, data: unknown): Promise<TranscriptCustomEntry> {
 		const entry: TranscriptCustomEntry = {
 			type: "custom",
-			id: randomUUID(),
+			id: this.ids.next(),
 			parentId: this.leafId,
 			customType,
 			data,
-			timestamp: Date.now(),
+			timestamp: this.clock.now(),
 		};
 		await this.appendEntry(entry);
 		return entry;
@@ -363,8 +355,7 @@ export class Transcript {
 			throw new Error(`Transcript is already persisted at "${this.filePath}"`);
 		}
 		const abs = resolve(targetFile);
-		const owner = options.owner ?? randomUUID();
-		const lease = options.leases ? options.leases.claim(abs, owner) : null;
+		const lease = options.leases ? options.leases.claim(abs, options.owner ?? this.ids.next()) : null;
 		const payload = serializeLine(this.header) + this.entries.map(serializeLine).join("");
 		try {
 			await mkdir(dirname(abs), { recursive: true });
@@ -384,7 +375,7 @@ export class Transcript {
 	async fork(
 		leafId: string,
 		targetFile: string,
-		options: { leases?: TranscriptLeaseRegistry; owner?: string } = {},
+		options: { leases?: TranscriptLeaseRegistry; owner?: string; sessionId?: string } = {},
 	): Promise<Transcript> {
 		if (!this.byId.has(leafId)) {
 			throw new Error(`Cannot fork: leafId "${leafId}" not found in transcript`);
@@ -394,21 +385,21 @@ export class Transcript {
 			throw new Error(`Cannot fork: branch path for "${leafId}" is empty`);
 		}
 		const abs = resolve(targetFile);
-		const owner = options.owner ?? randomUUID();
-		const lease = options.leases ? options.leases.claim(abs, owner) : null;
+		const lease = options.leases ? options.leases.claim(abs, options.owner ?? this.ids.next()) : null;
 		const header: TranscriptHeader = {
 			type: "header",
 			schemaVersion: TRANSCRIPT_SCHEMA_VERSION,
-			sessionId: randomUUID(),
+			// 调用方给了 id 就必须用：文件名由 id 推出（`<id>.jsonl`），回落内部 id 会让「按 id 续聊」找不到文件。
+			sessionId: options.sessionId ?? this.ids.next(),
 			...(this.header.cwd ? { cwd: this.header.cwd } : {}),
 			...(this.filePath ? { parentSession: this.filePath } : {}),
-			createdAt: Date.now(),
+			createdAt: this.clock.now(),
 		};
 		const payload = serializeLine(header) + branch.map(serializeLine).join("");
 		try {
 			await mkdir(dirname(abs), { recursive: true });
 			await writeFile(abs, payload, "utf8");
-			const forked = new Transcript(header, abs, lease);
+			const forked = new Transcript(header, abs, lease, { clock: this.clock, ids: this.ids });
 			for (const entry of branch) {
 				forked.entries.push(entry);
 				forked.byId.set(entry.id, entry);

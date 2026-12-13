@@ -24,7 +24,7 @@ describe("desktop-shell-release: 变更判定单源", () => {
 		// command-spawn 已只依赖 native-cli-discovery 及内置模块：壳不再牵连 engine-cli / global-loader /
 		// run-process 与 keel 的 engine-catalog（issue #1115 收窄后的真闭包），这几个文件变了也不该重发壳。
 		expect(inputs.serverFiles.has("server/engine-cli.ts")).toBe(false);
-		expect(inputs.packageFiles.has("packages/keel/src/engine-catalog.ts")).toBe(false);
+		expect(inputs.packageFiles.has("server/core/runtime/engine-catalog.ts")).toBe(false);
 		expect(inputs.npmPackages.has("electron-updater")).toBe(true);
 		expect(inputs.npmPackages.has("jsqr")).toBe(true);
 	});
@@ -59,7 +59,7 @@ describe("desktop-shell-release: 变更判定单源", () => {
 			changedFiles: [
 				"server/index.ts",
 				"web/src/App.tsx",
-				"packages/keel/src/app/core-engine.ts",
+				"server/core/runtime/app/core-engine.ts",
 				"desktop/README.md",
 				"browser/README.md",
 				"desktop/protocol-expectation.ts",

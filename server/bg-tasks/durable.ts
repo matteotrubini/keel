@@ -3,7 +3,7 @@
  *
  * 改造自 `pi-background-tasks` v2.6.10（ISC）的 `src/core/task-durable.ts` + `src/core/common.ts`
  * 的日志读取部分，换成 keel 的契约：
- *   · metadata 走 `packages/keel/src/versioned-doc.ts`（认不出就拒写、不写回；不许在这里再抄一份版本判定）；
+ *   · metadata 走 `server/core/runtime/versioned-doc.ts`（认不出就拒写、不写回；不许在这里再抄一份版本判定）；
  *   · 输出文件是**纯文本日志**，读一律按字节窗口，不切坏 UTF-8 序列；
  *   · 一个任务 = `<dir>/<id>.json` + `<dir>/<id>.output`，删任务就是删这两个文件。
  *
@@ -17,7 +17,7 @@
  */
 import { closeSync, existsSync, mkdirSync, openSync, readSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { openVersionedDoc } from "../../packages/keel/src/versioned-doc.js";
+import { openVersionedDoc } from "../core/runtime/versioned-doc.js";
 import { normalizeReason, normalizeStatus, type BgTaskSnapshot } from "./types.js";
 
 /** 读尾部时最多扫这么多字节：再大的日志也只回最后一段，别把上下文淹了。 */

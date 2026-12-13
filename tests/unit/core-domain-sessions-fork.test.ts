@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
-import { createBranchFile } from "../../packages/keel/src/adapters/sdk/session-opener.js";
-import { createSessionSurface } from "../../packages/keel/src/app/session-surface.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { MessageEditSession, TurnEntry } from "../../packages/keel/src/contracts/turns.js";
-import { createSessionForks, type SessionForkOptions } from "../../packages/keel/src/domains/sessions/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+import { createBranchFile } from "../../server/core/runtime/adapters/sdk/session-opener.js";
+import { createSessionSurface } from "../../server/core/runtime/app/session-surface.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { MessageEditSession, TurnEntry } from "../../server/core/runtime/contracts/turns.js";
+import { createSessionForks, type SessionForkOptions } from "../../server/core/runtime/domains/sessions/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 function fakeTransport() {

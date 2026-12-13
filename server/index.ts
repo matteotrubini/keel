@@ -24,6 +24,7 @@ import { resolveDefaultDataDir } from "../shared/data-dir.js";
 import { detectFileManagerOpener, readFileManagerConfig, writeFileManagerConfig } from "./shell-activate.js";
 import { sleep } from "./async-utils.js";
 import * as compactionSidecar from "./compaction-state.js";
+import { createPendingCheckpointStore } from "./pending-checkpoint-store.js";
 import { UnifiedSessionIndex } from "./unified-sessions.js";
 import { bootstrapUnifiedSessionIndex } from "./unified-sessions-bootstrap.js";
 import { botExecutionMessageAllowed } from "./device-center/bot-execution.js";
@@ -72,12 +73,14 @@ import { VERSION, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { sdkCopies, sdkOriginNote } from "./sdk-origin.js";
 import { PROTOCOL_VERSION } from "./protocol-version.js";
 import { workspacePath } from "./files-service.js";
-import { CoreEngine } from "../packages/keel/src/app/core-engine.js";
-import { QuiesceRejectedError, isQuiesceRejection } from "../packages/keel/src/contracts/quiesce.js";
-import { resolvePiEngineAttach } from "../packages/keel/src/app/engine-mode.js";
+import { CoreEngine } from "./core/runtime/app/core-engine.js";
+import { QuiesceRejectedError, isQuiesceRejection } from "./core/runtime/contracts/quiesce.js";
+import { resolvePiEngineAttach } from "./core/runtime/app/engine-mode.js";
 import { createGroupRouterModelDirectory } from "./group-router-models.js";
 import { createCoreModelAdmin } from "./core-model-adapter.js";
 import { createCoreSettingsAdapter } from "./core-settings-adapter.js";
+import { createApprovalRuleDecider } from "./approval-rule-decider.js";
+import { ApprovalRulesStore } from "./core/runtime/approval-rules.js";
 import { MarkerService } from "./marker-service.js";
 import { createCoreSlashCommands } from "./core-commands-adapter.js";
 import { createCoreAttachments } from "./core-attachments-adapter.js";
@@ -112,7 +115,7 @@ import { uploadLimitBytes } from "./payload-limits.js";
 import { isOfficeFile, OFFICE_MAX_FILE_BYTES, unzipFiles } from "./office-parse.js";
 import { startControlServer } from "./control-socket.js";
 import { scheduleUploadCleanup } from "./uploads.js";
-import { ensureWindowsBash, windowsBashDir } from "./ensure-bash.js";
+import { ensureWindowsBash, prependWindowsBashToPath } from "./ensure-bash.js";
 import { augmentNodePath, augmentNodePathFromShell } from "./node-path.js";
 import { listThemes, readThemeCss, resolveThemeFile } from "./themes.js";
 import {
@@ -244,6 +247,7 @@ import {
 	createRemoteSdkOperations,
 	getGlobalRemoteSshService,
 	isRemoteWorkspaceUri,
+	parseRemoteWorkspaceUri,
 	serveRemoteWorkspaceFile,
 	setGlobalRemoteSshService,
 } from "./remote-ssh-service.js";
@@ -290,6 +294,12 @@ try {
 	console.warn(`[data] 无法创建数据目录 ${DATA_DIR}: ${(err as Error).message}`);
 }
 const sharedStateStore = new ClientStateStore(join(DATA_DIR, "client-state.json"));
+const pendingCheckpointStore = createPendingCheckpointStore();
+/**
+ * 审批规则库（单例）：设置页（pi 与 keel 共用一份规则表）与 keel 的规则先判都读它。
+ * 两个实例各自 mtime 缓存会短暂分叉，所以只建一个。
+ */
+const sharedApprovalRules = new ApprovalRulesStore(join(DATA_DIR, "approval-rules.json"));
 const EXPLICIT_CWD = cliFlag("--cwd");
 const CWD = EXPLICIT_CWD ? resolve(EXPLICIT_CWD) : (sharedStateStore.getLastCwd() ?? "");
 if (CWD) {
@@ -402,7 +412,7 @@ else if (shellPath.reason === "failed")
 	);
 
 if (process.platform === "win32") {
-	process.env.PATH = `${windowsBashDir()}${delimiter}${process.env.PATH ?? ""}`;
+	prependWindowsBashToPath();
 	void ensureWindowsBash();
 } else if (process.platform === "darwin") {
 	const macPaths = [
@@ -2246,12 +2256,30 @@ function ensureEngine(engine: EngineId): EngineService {
 	if (engine === "keel") {
 		if (!keelServiceInstance) {
 			keelServiceInstance = new KeelAgentService({
+				// 审批规则库：与设置页共用同一个 store（同一份规则，两处不会各读各的）。
+				approvalDecider: (() => {
+					const decide = createApprovalRuleDecider({
+						rules: () => sharedApprovalRules.list(),
+						cwd: () => CWD,
+					});
+					// 引擎给的是 ToolCallContext（工具定义 + 参数），适配器只吃名字 / 参数 / 能力。
+					return (call) => decide({ toolName: call.tool.name, args: call.args, capabilities: call.tool.capabilities });
+				})(),
 				cwd: CWD,
 				dataDir: DATA_DIR,
 				agentDir: getAgentDir(),
 				stateStore: sharedStateStore,
 				backgroundTasks,
 				internalMcpUrl: getInternalMcpUrl,
+				// 远程工作区（ssh://）：换 SSH 执行载体，`remoteSsh` 能力位随之变真。
+				remoteFor: (cwd) => {
+					const parsed = parseRemoteWorkspaceUri(cwd);
+					const svc = getGlobalRemoteSshService();
+					if (!parsed || !svc) return null;
+					return { uri: cwd.trim(), root: parsed.remotePath, transport: svc };
+				},
+				// 沙盒工作区：受管根内的对话换成沙盒载体（文件锁在副本里、exec 一律拒绝）。
+				sandboxRootFor: (cwd) => piSandboxManager.getByCwd(cwd)?.path ?? null,
 			});
 			for (let i = 0; i < sharedSocketCount; i++) keelServiceInstance.noteSocketOpen();
 			if (sharedQuiesced) keelServiceInstance.quiesce();
@@ -2312,7 +2340,7 @@ function ensureEngine(engine: EngineId): EngineService {
 
 	if (!piServiceInstance) {
 		// 启动时就落一行：哪个编排层在跑、能不能接客户端（排查「我用的到底是哪版」的第一现场）。
-		console.log(`[engine] pi → keel (packages/keel)${resolvePiEngineAttach() ? "" : " · attach off"}`);
+		console.log(`[engine] pi → keel (server/core/runtime)${resolvePiEngineAttach() ? "" : " · attach off"}`);
 		piServiceInstance = new CoreEngine(CWD, {
 			// `serviceStatus().version`（`keel server status` 的「版本」行）= keel 自身版本，
 			// 与通用引擎（`UniversalService` 的 `getAppVersion()`）同一语义；SDK 版本另有 `piVersion`。
@@ -2398,6 +2426,9 @@ function ensureEngine(engine: EngineId): EngineService {
 				},
 				consume: (file) => compactionSidecar.consumeInterrupted(file),
 			},
+			// 待执行压缩正文的 sidecar：`compact_context` 登记时落一份，重启后打开会话读回来补做。
+			// 进程单例（按 sessionFile 落盘），所以只建一份。
+			pendingCheckpoint: pendingCheckpointStore,
 			workspaceHost: () => createCoreWorkspace({ dataDir: DATA_DIR }),
 			sandbox: (sinks) => createCoreSandbox({ dataDir: DATA_DIR, manager: piSandboxManager, ...sinks }),
 			worktree: () => createCoreWorktree(),
@@ -2522,6 +2553,8 @@ function ensureEngine(engine: EngineId): EngineService {
 									focus: pending.focus,
 									...(pending.keepRecentTokens === undefined ? {} : { keepRecentTokens: pending.keepRecentTokens }),
 									...(pending.summary ? { summary: pending.summary } : {}),
+									// 工具路径必定续接：模型是按用户命令压的，不该因为压缩把活干到一半停在那个 checkpoint。
+									resume: true,
 								}),
 						},
 						lang as () => ServerLang,

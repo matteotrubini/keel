@@ -33,7 +33,7 @@ const PROBE_TIMEOUT_MS = 25_000;
 export { shellQuotePosix } from "./shell-quote.js";
 
 /**
- * 远程工作区 URI 的解析/格式化已搬进 keel（`packages/keel/src/remote-workspace.ts`）：
+ * 远程工作区 URI 的解析/格式化已搬进 keel（`server/core/runtime/remote-workspace.ts`）：
  * 内核的工具门禁要判「这条路径是不是远程工作区」，两边各写一份正则必然分叉。这里只再导出一遍。
  */
 export {
@@ -44,14 +44,14 @@ export {
 	resolveWorkspaceSessionDir,
 	restoreWorkspaceUriFromSessionDir,
 	type ParsedRemoteUri,
-} from "../packages/keel/src/remote-workspace.js";
+} from "./core/runtime/remote-workspace.js";
 import {
 	isRemoteWorkspaceUri,
 	parseRemoteWorkspaceUri,
 	resolveRemoteWorkspacePath,
 	restoreWorkspaceUriFromSessionDir,
 	type ParsedRemoteUri,
-} from "../packages/keel/src/remote-workspace.js";
+} from "./core/runtime/remote-workspace.js";
 
 interface ActiveConnection {
 	id: string;

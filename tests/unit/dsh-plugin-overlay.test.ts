@@ -113,8 +113,8 @@ it("boots the same profile name the CLI abbreviation uses", () => {
 
 describe("engine_plugin 审批口径", () => {
 	it("改开关要问一句，纯 list 不问", async () => {
-		const { DEFAULT_APPROVAL_RULES } = await import("../../packages/keel/src/approval-default-rules.js");
-		const { evaluateApprovalRules } = await import("../../packages/keel/src/approval-rules.js");
+		const { DEFAULT_APPROVAL_RULES } = await import("../../server/core/runtime/approval-default-rules.js");
+		const { evaluateApprovalRules } = await import("../../server/core/runtime/approval-rules.js");
 		const rules = DEFAULT_APPROVAL_RULES.filter((rule) => rule.enabled);
 		const toggle = evaluateApprovalRules(rules, "engine_plugin", { action: "disable", id: "hmr" }, "/tmp", ["/tmp"]);
 		expect(toggle.action).toBe("ask");

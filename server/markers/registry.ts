@@ -1,1 +1,1 @@
-export * from "../../packages/keel/src/markers/registry.js";
+export * from "../core/runtime/markers/registry.js";

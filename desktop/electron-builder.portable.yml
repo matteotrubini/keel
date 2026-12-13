@@ -28,6 +28,10 @@ files:
   - node_modules/ms/**
   # TOTP 验证器的扫码解码（browser/runtime/qr.ts 顶层 import）：漏了主进程直接 MODULE_NOT_FOUND
   - node_modules/jsqr/**
+extraResources:
+  # 便携版必须离线可用：bash 随包（与标准包同一份 pinned busybox）。
+  - from: bin/bash/win32-x64
+    to: bash
 extraMetadata:
   main: dist/desktop/main.js
 # asar 打包：把 17000+ 散文件（主要是 node_modules）收进 app.asar；

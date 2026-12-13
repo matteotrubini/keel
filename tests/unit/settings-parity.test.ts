@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CLIENT_SETTINGS_KEYS, pickSetSettingsPayload } from "../../packages/keel/src/domains/settings/patch.js";
+import { CLIENT_SETTINGS_KEYS, pickSetSettingsPayload } from "../../server/core/runtime/domains/settings/patch.js";
 import { ClientStateStore } from "../../server/client-state.js";
 import { commitSettingsPatch } from "../../server/settings-commit.js";
 

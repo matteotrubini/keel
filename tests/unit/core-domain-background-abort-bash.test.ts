@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { ServerMessage } from "../../server/protocol.js";
-import { createGuardedBuiltinTools } from "../../packages/keel/src/adapters/tools/guarded.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import { ABORT_BASH_NOTE } from "../../packages/keel/src/domains/background/abort-bash.js";
-import { BashKills } from "../../packages/keel/src/domains/background/bash-kills.js";
-import { createBackgroundHandlers } from "../../packages/keel/src/domains/background/handlers.js";
+import { createGuardedBuiltinTools } from "../../server/core/runtime/adapters/tools/guarded.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import { ABORT_BASH_NOTE } from "../../server/core/runtime/domains/background/abort-bash.js";
+import { BashKills } from "../../server/core/runtime/domains/background/bash-kills.js";
+import { createBackgroundHandlers } from "../../server/core/runtime/domains/background/handlers.js";
 
 /**
  * `abortBash` 的内核实现：句柄表（`BashKills`）+ 工具层登记（`withBashAbortHandle`）+ 两条回执。

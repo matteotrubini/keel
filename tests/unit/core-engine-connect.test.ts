@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SettingsFramePort } from "../../packages/keel/src/contracts/settings.js";
-import type { BackgroundPort } from "../../packages/keel/src/contracts/background.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { PI_PERMISSION_OPTIONS } from "../../packages/keel/src/tool-catalog.js";
+import type { SettingsFramePort } from "../../server/core/runtime/contracts/settings.js";
+import type { BackgroundPort } from "../../server/core/runtime/contracts/background.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import { PI_PERMISSION_OPTIONS } from "../../server/core/runtime/tool-catalog.js";
 import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 /**
@@ -21,12 +21,12 @@ import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
  */
 const openTurnSession = vi.fn();
 
-vi.mock("../../packages/keel/src/adapters/sdk/index.js", () => ({
+vi.mock("../../server/core/runtime/adapters/sdk/index.js", () => ({
 	openTurnSession: (...args: unknown[]) => openTurnSession(...args),
 }));
 
-const { CoreEngine } = await import("../../packages/keel/src/app/core-engine.js");
-const { QuiesceRejectedError, isQuiesceRejection } = await import("../../packages/keel/src/contracts/quiesce.js");
+const { CoreEngine } = await import("../../server/core/runtime/app/core-engine.js");
+const { QuiesceRejectedError, isQuiesceRejection } = await import("../../server/core/runtime/contracts/quiesce.js");
 type Engine = InstanceType<typeof CoreEngine>;
 
 let root: string;
@@ -34,11 +34,14 @@ let engines: Engine[] = [];
 let opened: number;
 /** 每个假会话的 `sendUserMessage`：验「quiesce 期不喂轮」用（喂了就一定经过它）。 */
 let feeds: ReturnType<typeof vi.fn>[];
+/** 假会话本体：验出帧形状时往 `messages` 里追加（投影按数组下标给 id，追加 = 纯追加）。 */
+let sessions: { messages: unknown[] }[];
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "pi-core-connect-"));
 	opened = 0;
 	feeds = [];
+	sessions = [];
 	openTurnSession.mockReset();
 	openTurnSession.mockImplementation(async () => {
 		opened += 1;
@@ -53,6 +56,7 @@ beforeEach(() => {
 			subscribe: () => () => {},
 			dispose: () => {},
 		};
+		sessions.push(session);
 		return { session, sessionId: `s${opened}`, dispose: () => {} };
 	});
 });
@@ -186,7 +190,10 @@ describe("core/app · 连接期初始态帧（B）", () => {
 		expect(second.types()).toContain("dsh_permission");
 		// 期望变（P6）：同一 clientId 的活 socket 是老 `emit()` 的扇出口径（`sinks` 里每个都收），
 		// 所以重推这一批旧 socket 同样收到——它们是同一份运行时的镜像，不是被「换掉」的外部连接。
-		expect(new Set(first.types().slice(before))).toEqual(new Set(second.types()));
+		// **但快照例外**：出帧闸按 sink 记基线，老 socket 已经持有这份内容就不再重发（issue #965）。
+		expect(second.types()).toContain("snapshot");
+		expect(first.types().slice(before)).not.toContain("snapshot");
+		expect(new Set(first.types().slice(before))).toEqual(new Set(second.types().filter((type) => type !== "snapshot")));
 
 		// 真重连路径（刷新页面 = `detach` → 同 clientId 新 socket）：初始态必须整包重推。
 		// 运行时要留到宽限期，但「重推初始态」的口子得跟着运行时一起留，否则新 socket 只拿到一帧快照。
@@ -197,6 +204,31 @@ describe("core/app · 连接期初始态帧（B）", () => {
 		expect(third.types()).toContain("conversations");
 		expect(third.types()).toContain("dsh_permission");
 		expect(openTurnSession).toHaveBeenCalledTimes(1);
+	});
+
+	it("pi 引擎的增量：纯追加发 snapshot_delta（不再整包重发消息窗口）", async () => {
+		const engine = engineWith();
+		const out = collector();
+		await engine.attach("c1", (msg) => void out.sent.push(msg));
+		// 首帧恒为全量（新 sink 没有基线）。
+		expect(out.types().filter((type) => type === "snapshot")).toHaveLength(1);
+		const before = out.sent.length;
+
+		sessions[0].messages.push({ role: "user", content: [{ type: "text", text: "hi" }] });
+		engine.get("c1")?.flushSnapshot();
+		const [frame] = out.sent.slice(before);
+		expect(frame?.type).toBe("snapshot_delta");
+		const delta = frame as Extract<ServerMessage, { type: "snapshot_delta" }>;
+		expect(delta.appended.map((m) => m.id)).toHaveLength(1);
+		// 增量帧不带整份消息列表（省的就是这一块）。
+		expect("messages" in delta).toBe(false);
+		expect("messages" in delta.state).toBe(false);
+		const firstFull = out.sent.find((m) => m.type === "snapshot") as { state: { rev: number } };
+		expect(delta.baseRev, "baseRev 取本 sink 上一帧").toBe(firstFull.state.rev);
+
+		// 同一份内容再 flush：一帧不发（每个 sink 只会收到它还不持有的内容）。
+		engine.get("c1")?.flushSnapshot();
+		expect(out.sent.length).toBe(before + 1);
 	});
 
 	it("连接期推送的 dsh_permission 反映已保存的 defaultPermissionPreset", async () => {

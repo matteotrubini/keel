@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TranscriptClaims } from "../../packages/keel/src/app/transcript-claims.js";
+import { TranscriptClaims } from "../../server/core/runtime/app/transcript-claims.js";
 
 const FILE = resolve("/sessions/a.jsonl");
 const OWNER_A = { clientId: "A", conversationId: "c-a" };

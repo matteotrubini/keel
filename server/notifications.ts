@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { Express, Request, Response } from "express";
-import { openVersionedDoc } from "../packages/keel/src/versioned-doc.js";
+import { openVersionedDoc } from "./core/runtime/versioned-doc.js";
 
 /**
  * 全局持久化通知中心（`<dataDir>/notifications.json`）。

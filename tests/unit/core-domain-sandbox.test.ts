@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { WorkspacePort } from "../../packages/keel/src/contracts/files.js";
-import type { SandboxLocated, SandboxPort } from "../../packages/keel/src/contracts/sandbox.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { WorkspacePort } from "../../server/core/runtime/contracts/files.js";
+import type { SandboxLocated, SandboxPort } from "../../server/core/runtime/contracts/sandbox.js";
 import {
 	createSandboxHandlers,
 	type SandboxHandlers,
 	type SandboxOwners,
-} from "../../packages/keel/src/domains/sandbox/index.js";
+} from "../../server/core/runtime/domains/sandbox/index.js";
 
 type Call = [name: string, ...args: unknown[]];
 

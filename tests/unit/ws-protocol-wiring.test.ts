@@ -1,7 +1,7 @@
 /**
  * 双向 WS 协议帧接线守卫（对应 issue #1052 判据 B5）：
  *
- * `packages/keel/src/protocol.ts` 是前后端 WebSocket 协议的唯一事实源，但单靠类型定义拦不住
+ * `server/core/runtime/protocol.ts` 是前后端 WebSocket 协议的唯一事实源，但单靠类型定义拦不住
  * 「重写后后端不再发某帧、前端 handler 永远空等」（#1049 `prompt_queued` / `global_interactions`）
  * 或「后端发了新帧前端忘接 / 协议挂了僵尸命令」这类未接线回归。
  *
@@ -158,7 +158,7 @@ const CLIENT_TYPES = extractProtocolTypes("ClientMessage");
 
 const BACKEND_FILES = [
 	...walkFiles(join(ROOT, "server"), [".ts"]),
-	...walkFiles(join(ROOT, "packages", "keel", "src"), [".ts"]),
+	...walkFiles(join(ROOT, "server", "core", "runtime"), [".ts"]),
 ].filter(
 	(f) =>
 		!f.endsWith(".d.ts") && !f.endsWith("/protocol.ts") && !f.endsWith("\\protocol.ts") && !f.endsWith("ws-refusal.ts"),

@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/tool-approval.js";
+export * from "./core/runtime/tool-approval.js";

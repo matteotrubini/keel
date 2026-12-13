@@ -1,5 +1,5 @@
-import type { FilesPort } from "../packages/keel/src/contracts/files.js";
-import type { ServerLang } from "../packages/keel/src/i18n.js";
+import type { FilesPort } from "./core/runtime/contracts/files.js";
+import type { ServerLang } from "./core/runtime/i18n.js";
 import { FilesService } from "./files-service.js";
 
 export interface CoreFilesSinks {

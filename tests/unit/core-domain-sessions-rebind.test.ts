@@ -1,14 +1,14 @@
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ClientRuntime, type ClientFrames } from "../../packages/keel/src/app/client-runtime.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
-import { ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
-import { rebindSession, type RebindContext } from "../../packages/keel/src/domains/sessions/rebind.js";
-import { createWorkspaceSwitcher } from "../../packages/keel/src/domains/sessions/workspace.js";
-import { createSessionPins } from "../../packages/keel/src/domains/sessions/pins.js";
+import { ClientRuntime, type ClientFrames } from "../../server/core/runtime/app/client-runtime.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
+import { ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import { rebindSession, type RebindContext } from "../../server/core/runtime/domains/sessions/rebind.js";
+import { createWorkspaceSwitcher } from "../../server/core/runtime/domains/sessions/workspace.js";
+import { createSessionPins } from "../../server/core/runtime/domains/sessions/pins.js";
 import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 interface Harness {

@@ -1,13 +1,13 @@
 import { Type } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { PHONE_TOOL_NAME } from "./tool-manager.js";
-import type { PhoneCallFn } from "../packages/keel/src/contracts/phone.js";
+import type { PhoneCallFn } from "./core/runtime/contracts/phone.js";
 
 const PHONE_CALL_DEFAULT_TIMEOUT_MS = 20_000;
 const PHONE_CALL_MIN_TIMEOUT_MS = 1_000;
 const PHONE_CALL_MAX_TIMEOUT_MS = 60_000;
 
-export type { PhoneCallResult } from "../packages/keel/src/contracts/phone.js";
+export type { PhoneCallResult } from "./core/runtime/contracts/phone.js";
 
 /** `op` 的枚举：schema 显式列出，运行时仍接受任意非空字符串（旧客户端兼容）。 */
 export const PHONE_OPS = [
@@ -30,8 +30,8 @@ export const PHONE_KEYS = ["back", "home", "recents", "notifications", "quickSet
 export const PHONE_READ_OPS = ["status", "dump", "screenshot"] as const;
 
 /** 操控档：会改变手机状态（点击/滑动/输入/按键/启动应用），每次都要用户审批（按 `PHONE_APPROVAL_GROUPS` 分档）。 */
-/** 审批分档的单源在 keel（`packages/keel/src/phone-approval.ts`）：这里只再导出一遍。 */
-export { PHONE_APPROVAL_GROUPS, PHONE_CONTROL_OPS, phoneOpRulePattern } from "../packages/keel/src/phone-approval.js";
+/** 审批分档的单源在 keel（`server/core/runtime/phone-approval.ts`）：这里只再导出一遍。 */
+export { PHONE_APPROVAL_GROUPS, PHONE_CONTROL_OPS, phoneOpRulePattern } from "./core/runtime/phone-approval.js";
 
 type PhoneKey = (typeof PHONE_KEYS)[number];
 

@@ -13,12 +13,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { lazyLoadingDisabledTools, partitionLazyTools } from "../../packages/keel/src/tool-catalog.js";
-import { pendingLazyToolNames } from "../../packages/keel/src/domains/tools/lazy-load.js";
-import { isNeverLazyTool, LAZY_CORE_TOOL_NAMES, LOAD_TOOLS_TOOL_NAME } from "../../packages/keel/src/tool-names.js";
+import { lazyLoadingDisabledTools, partitionLazyTools } from "../../server/core/runtime/tool-catalog.js";
+import { pendingLazyToolNames } from "../../server/core/runtime/domains/tools/lazy-load.js";
+import { isNeverLazyTool, LAZY_CORE_TOOL_NAMES, LOAD_TOOLS_TOOL_NAME } from "../../server/core/runtime/tool-names.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const PARTITION_SOURCE = join(ROOT, "packages/keel/src/tool-catalog.ts");
+const PARTITION_SOURCE = join(ROOT, "server/core/runtime/tool-catalog.ts");
 
 const ALL = [LOAD_TOOLS_TOOL_NAME, ...LAZY_CORE_TOOL_NAMES, "web_search", "schedule", "browser_page", "memory"];
 const ON_DEMAND = ["web_search", "schedule", "browser_page", "memory", "gone_plugin_tool"];
@@ -74,7 +74,7 @@ describe("延迟加载划分：单源", () => {
 	it("划分的循环只写在 partitionLazyTools 里（两个旧入口是薄适配）", () => {
 		const text = readFileSync(PARTITION_SOURCE, "utf8");
 		expect(text.match(/const pending: string\[\] = \[\];/g)?.length ?? 0).toBe(1);
-		for (const rel of ["packages/keel/src/domains/tools/lazy-load.ts", "packages/keel/src/tool-catalog.ts"]) {
+		for (const rel of ["server/core/runtime/domains/tools/lazy-load.ts", "server/core/runtime/tool-catalog.ts"]) {
 			const src = readFileSync(join(ROOT, rel), "utf8");
 			if (rel.endsWith("lazy-load.ts"))
 				expect(src, "pendingLazyToolNames 必须调 partition").toContain("partitionLazyTools(");

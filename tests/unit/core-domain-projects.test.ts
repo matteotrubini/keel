@@ -6,16 +6,16 @@ import { ClientStateStore, RECENT_PROJECTS_MAX } from "../../server/client-state
 import {
 	createProjectSource,
 	type ProjectSource,
-} from "../../packages/keel/src/adapters/state/client-state-projects.js";
-import { createProjectSource as createProjectSourceFromBarrel } from "../../packages/keel/src/adapters/state/index.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
+} from "../../server/core/runtime/adapters/state/client-state-projects.js";
+import { createProjectSource as createProjectSourceFromBarrel } from "../../server/core/runtime/adapters/state/index.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
 import {
 	orderProjects,
 	buildProjectsFrame,
 	pushProjects,
 	type ProjectEntry,
 	type RecentProjectsSource,
-} from "../../packages/keel/src/domains/projects/index.js";
+} from "../../server/core/runtime/domains/projects/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 function transportStub(closed = false): { sent: ServerMessage[]; transport: TransportPort } {

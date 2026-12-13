@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { createUiBridgeHandlersFor, type UiBridgeRuntime } from "../../packages/keel/src/app/ui-bridge-handlers.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { UiBridgePort } from "../../packages/keel/src/contracts/ui-bridge.js";
-import { UiDialogTable } from "../../packages/keel/src/domains/ui-bridge/dialogs.js";
-import { UiOverlayTable } from "../../packages/keel/src/domains/ui-bridge/overlays.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { createUiBridgeHandlersFor, type UiBridgeRuntime } from "../../server/core/runtime/app/ui-bridge-handlers.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { UiBridgePort } from "../../server/core/runtime/contracts/ui-bridge.js";
+import { UiDialogTable } from "../../server/core/runtime/domains/ui-bridge/dialogs.js";
+import { UiOverlayTable } from "../../server/core/runtime/domains/ui-bridge/overlays.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import { fakeClock, fakeTransport, fakeUiBridgePort, frames } from "../helpers/ui-bridge.js";
 
 /**

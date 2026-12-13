@@ -54,6 +54,10 @@ files:
   - node_modules/universalify/**
   - node_modules/yauzl/**
   # <<< shell-deps
+extraResources:
+  # 桌面版随包自带 bash（打包前由 `npm run fetch:bash` 预取，见 scripts/fetch-bash.mjs）。
+  - from: bin/bash/win32-x64
+    to: bash
 extraMetadata:
   main: dist/desktop/main.js
 asar: true

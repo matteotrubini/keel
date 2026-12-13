@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { MessageEditSession, TurnAgentMessage, TurnEntry } from "../../packages/keel/src/contracts/turns.js";
-import { createTurnsEditHandlers, type TurnsEditDeps } from "../../packages/keel/src/domains/turns/index.js";
-import type { DispatchSession } from "../../packages/keel/src/engine-service.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { MessageEditSession, TurnAgentMessage, TurnEntry } from "../../server/core/runtime/contracts/turns.js";
+import { createTurnsEditHandlers, type TurnsEditDeps } from "../../server/core/runtime/domains/turns/index.js";
+import type { DispatchSession } from "../../server/core/runtime/engine-service.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { PromptAttachment, ServerMessage } from "../../server/protocol.js";
 
 function fakeClock(): ClockPort {
@@ -528,11 +528,11 @@ describe("cancelDiscarded 的跨层接线（漏一层 = 被编辑掉的任务照
 		const root = join(__dirname, "../..");
 		const read = (relative: string): string => readFileSync(join(root, relative), "utf8");
 		// 运行态：运行选项 → 域端口（没接端口时不许给空实现：空实现会让 commit 永不执行、截断丢失）。
-		const dispatch = read("packages/keel/src/app/dispatch-handlers.ts");
+		const dispatch = read("server/core/runtime/app/dispatch-handlers.ts");
 		expect(dispatch).toContain("cancelDiscardedSchedules");
 		expect(dispatch).not.toContain("cancelDiscarded`（#966）未接");
 		// 装配：引擎选项 → 客户端运行态选项。
-		expect(read("packages/keel/src/app/client-assembly.ts")).toContain("cancelDiscardedSchedules");
+		expect(read("server/core/runtime/app/client-assembly.ts")).toContain("cancelDiscardedSchedules");
 		// 组合根：端口真的接到调度存储上（同一份 `SchedulerStore`）。
 		const host = read("server/index.ts");
 		expect(host).toContain("cancelDiscardedSchedules");

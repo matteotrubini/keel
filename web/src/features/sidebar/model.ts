@@ -40,6 +40,7 @@ export interface LeftPanelProps {
 			| { type: "list_projects" }
 			| { type: "switch_session"; path: string; engine?: EngineId }
 			| { type: "switch_conversation"; id: string; engine?: EngineId }
+			| { type: "handoff_conversation"; id: string; engine: string; detailed?: boolean }
 			| { type: "set_cwd"; path: string; name?: string }
 			| { type: "remove_project"; path: string }
 			| { type: "rename_project"; path: string; name: string }

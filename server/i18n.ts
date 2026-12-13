@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/i18n.js";
+export * from "./core/runtime/i18n.js";

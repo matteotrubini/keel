@@ -1,16 +1,13 @@
 /**
- * 出帧闸「决策表」单源守卫（docs/single-source-remediation.md §五 第 1 项，批次 N）。
+ * 出帧闸「决策表」单源守卫。
  *
- * 两套闸（扇出用的 `server/snapshot-channel.ts` 与 pi 引擎的
- * `packages/keel/src/domains/snapshots/publisher.ts`）各自实现过一份「跳 / 增量 / 全量」判定。
- * 现在**决策表只有一份**：`domains/snapshots/snapshot-plan.ts` 的 `planSnapshot`。
- *
- * 分工保持不变（不是「两套闸」，是两种帧生产者）：
- * - 决策表：`planSnapshot`（唯一）；
- * - 基线归属：都是**每 sink 一份**（扇出/多 tab 各自进度不同，共用会话级基线会让落后方必然失配）；
- * - 节流/合并：pi 在 `planSnapshot` 的间隔闸里，通用引擎在 `universal-session` 的调帧层——
- *   所以扇出闸调用时 `immediate: true`，不在这一层重复判间隔；
- * - 帧组装：各自按自己的帧形状拼（`UiState` 直接拼 vs 走 builders），这部分不合并。
+ * 两个引擎曾经各自实现过一份「跳 / 增量 / 全量」判定（扇出用的 `server/snapshot-channel.ts`
+ * 与 pi 引擎的 `domains/snapshots/publisher.ts`）——前者按 sink 记基线、后者只能按**客户端**记
+ * （引擎不知道这个客户端开了几个 tab），于是同一条不变式在两个引擎里结论不同：
+ * 通用引擎发增量，pi 引擎永远发全量。现在**判定只有一处**：
+ * - 决策表：`domains/snapshots/snapshot-plan.ts` 的 `planSnapshot`（唯一）；
+ * - 闸：`domains/snapshots/channel.ts` 的 `SnapshotChannel`（**每 sink 一份**基线，唯一）；
+ * - 生产者（`publisher.ts` / `universal-session`）只产内容 + `rev` + 节流/合并。
  *
  * 本守卫用**同一张场景表**同时驱动 `planSnapshot` 与真实的 `SnapshotChannel`，证明两者判定一致。
  */
@@ -18,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { planSnapshot } from "../../packages/keel/src/domains/snapshots/snapshot-plan.js";
+import { planSnapshot } from "../../server/core/runtime/domains/snapshots/snapshot-plan.js";
 import { SnapshotChannel, snapshotContentKey, type SnapshotProduct } from "../../server/snapshot-channel.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -111,11 +108,24 @@ const ROWS: Row[] = [
 ];
 
 describe("出帧闸：决策表单源", () => {
-	it("两套闸都调同一个 planSnapshot（不再各自判定）", () => {
-		expect(source("server/snapshot-channel.ts")).toContain("planSnapshot(");
-		expect(source("packages/keel/src/domains/snapshots/publisher.ts")).toContain("planSnapshot(");
+	it("闸只调同一份 planSnapshot，生产者不再自己判", () => {
+		expect(source("server/core/runtime/domains/snapshots/channel.ts")).toContain("planSnapshot(");
+		// 生产者只产内容：一旦它又自己调决策表，就是两份判定的起点。
+		for (const producer of [
+			"server/core/runtime/domains/snapshots/publisher.ts",
+			"server/universal/universal-session.ts",
+		]) {
+			expect(source(producer), `${producer} 不该自己判全量/增量`).not.toContain("planSnapshot(");
+		}
 		// 扇出闸不该再有自己的一套「要不要全量」的判定变量。
-		expect(source("server/snapshot-channel.ts")).not.toContain("wantsFull");
+		expect(source("server/core/runtime/domains/snapshots/channel.ts")).not.toContain("wantsFull");
+	});
+
+	it("两个引擎的生产者都把内容交给闸（不是一个在窗内一个在窗外）", () => {
+		expect(source("server/universal/universal-session.ts")).toContain("new SnapshotSinkSet(");
+		// pi 引擎的闸在宿主叶子（基线跟运行时走）：生产者只经 `publishSnapshot` 交内容。
+		expect(source("server/core/runtime/app/snapshot-host.ts")).toContain("new SnapshotSinkSet(");
+		expect(source("server/core/runtime/domains/snapshots/publisher.ts")).toContain("publishSnapshot");
 	});
 
 	for (const row of ROWS) {
@@ -147,14 +157,11 @@ describe("出帧闸：决策表单源", () => {
 				prev.ids.every((id, i) => row.push.ids[i] === id),
 			);
 			const plan = planSnapshot({
-				lastEmit: { rev: prev?.rev ?? 0, at: prev ? 0 : null },
+				lastRev: prev?.rev ?? 0,
 				rev: row.push.rev,
 				changed: !unchanged,
 				sameConversation,
-				streaming: false,
 				forceFull: row.options?.force === true || !sinceUsable,
-				immediate: true,
-				now: 0,
 			});
 			const planned = plan.kind === "skip" ? "skipped" : plan.kind;
 			expect(planned).toBe(row.expected === "dropped" ? "delta" : row.expected);

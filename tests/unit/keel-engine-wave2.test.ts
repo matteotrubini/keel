@@ -167,14 +167,14 @@ describe("keel-engine Wave 2: QuickJS codemode + host MCP bridge + subagents + s
 	});
 
 	it("enforces native settings (promptMode, codemodeMode=only, toolLazyLoading, proactive softCapTokens) and zero overlap with old pi engine", async () => {
-		// Guard: neither keel-engine/ nor server/keel-engine/ imports packages/keel/ or pi-coding-agent.
+		// Guard: neither keel-engine/ nor server/keel-engine/ imports server/core/runtime/ or pi-coding-agent.
 		const checkDir = (dir: string) => {
 			for (const entry of readdirSync(dir, { withFileTypes: true })) {
 				const full = join(dir, entry.name);
 				if (entry.isDirectory()) checkDir(full);
 				else if (entry.isFile() && entry.name.endsWith(".ts")) {
 					const text = readFileSync(full, "utf8");
-					expect(text).not.toMatch(/from\s+["'][^"']*packages\/keel\//);
+					expect(text).not.toMatch(/from\s+["'][^"']*server\/core\/runtime\//);
 					expect(text).not.toMatch(/from\s+["']@earendil-works\/pi-(?:coding-agent|agent-core)/);
 				}
 			}

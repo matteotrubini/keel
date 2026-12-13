@@ -7,7 +7,7 @@ import { bootstrapUnifiedSessionIndex } from "../../server/unified-sessions-boot
 import { buildEngineHandoffPrompt } from "../../server/engine-handoff.js";
 import { MultiEngineBroker } from "../../server/multi-engine.js";
 import type { DispatchSession, EngineService } from "../../server/engine-service.js";
-import type { EngineId, ServerMessage } from "../../packages/keel/src/protocol.js";
+import type { EngineId, ServerMessage } from "../../server/core/runtime/protocol.js";
 
 describe("UnifiedSessionIndex", () => {
 	let dir: string;

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { openVersionedDoc } from "../../packages/keel/src/versioned-doc.js";
+import { openVersionedDoc } from "../core/runtime/versioned-doc.js";
 import type {
 	CanvasTriggerDraft,
 	CanvasTriggerRunRecord,

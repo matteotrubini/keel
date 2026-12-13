@@ -3,21 +3,21 @@
  *
  * 「这一帧与本 sink 上一帧是不是同一份内容」原来有两套独立实现：
  * - `server/snapshot-channel.ts` 的 `snapshotContentKey`（通用引擎 + 扇出叶子用）；
- * - `packages/keel/src/domains/snapshots/content-key.ts` 的 `buildKey`（pi 引擎发布器用），
+ * - `server/core/runtime/domains/snapshots/content-key.ts` 的 `buildKey`（pi 引擎发布器用），
  *   注释里只能写「与 server/snapshot-channel.ts 逐字对齐」——那就是分叉的开始。
  *
  * 现在口径本体只有一份（内核树），闸只**用**它。函数引用相等是最强的证据：
  * `server` 侧导出的就是 keel 那个函数本体，不可能再各写一份。
  *
  * 注意：**闸本身**仍是两处（`AGENTS.md` 的红线：出帧只走 `snapshot-channel`；
- * `packages/keel/src/domains/snapshots/*` 是内核树里的同形闸，由 `snapshot-channel-single-source`
+ * `server/core/runtime/domains/snapshots/*` 是内核树里的同形闸，由 `snapshot-channel-single-source`
  * 守卫登记为「只许变短」的清单）。本守卫只管**内容键与身份序列判定**这一颗叶子。
  */
 import { describe, expect, it } from "vitest";
 import {
 	snapshotContentKey as keelContentKey,
 	sameIdSequence,
-} from "../../packages/keel/src/domains/snapshots/content-key.js";
+} from "../../server/core/runtime/domains/snapshots/content-key.js";
 import { snapshotContentKey as gateContentKey } from "../../server/snapshot-channel.js";
 
 describe("出帧内容键：单源", () => {

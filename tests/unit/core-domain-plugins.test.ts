@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { ClientRuntime, type ClientFrames } from "../../packages/keel/src/app/client-runtime.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { PluginsPort } from "../../packages/keel/src/contracts/plugins.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { McpOAuthMessage } from "../../packages/keel/src/contracts/plugins.js";
-import { createPluginsHandlers, type PluginsHandlers } from "../../packages/keel/src/domains/plugins/handlers.js";
+import { ClientRuntime, type ClientFrames } from "../../server/core/runtime/app/client-runtime.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { PluginsPort } from "../../server/core/runtime/contracts/plugins.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { McpOAuthMessage } from "../../server/core/runtime/contracts/plugins.js";
+import { createPluginsHandlers, type PluginsHandlers } from "../../server/core/runtime/domains/plugins/handlers.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 type Call = [name: string, ...args: unknown[]];

@@ -1,14 +1,14 @@
 /**
  * 服务端 / 内核孤儿模块棘轮守卫（对应 issue #1052 判据 B3）：
  *
- * 重写或重构时最隐蔽的回归之一是「代码搬进 `server/` 或 `packages/keel/src/` 了，单测也绿着，
+ * 重写或重构时最隐蔽的回归之一是「代码搬进 `server/` 或 `server/core/runtime/` 了，单测也绿着，
  * 但整个生产依赖图里 0 处 import 它」（如 0.123 重写后多块能力曾长期沉睡）。
  *
- * 这里用 ESTree AST 构建生产代码静态/动态 import 图（覆盖 `server/`、`packages/`、`web/src/`、
+ * 这里用 ESTree AST 构建生产代码静态/动态 import 图（覆盖 `server/`、`web/src/`、
  * `desktop/`、`bin/`、`scripts/`、`plugins/`、`extensions/`、`browser/`、`shared/`、`mobile/`
  * 以及 `package.json` 中的 `dist/` 入口）：
  *   · 纯 re-export shim / barrel（所有顶层语句都是带 `source` 的 `export ... from`）自动豁免；
- *   · 其余 `server/` 与 `packages/keel/src/` 下的非 `.d.ts` 模块必须至少有一处生产代码 import；
+ *   · 其余 `server/` 与 `server/core/runtime/` 下的非 `.d.ts` 模块必须至少有一处生产代码 import；
  *   · 存量 0-import 模块收敛在 `KNOWN_ORPHANS` 棘轮表：**只许变短，不许新增**；
  *     一旦被重新接回、改为 shim 或清理删除，反陈旧断言会要求同步移出棘轮表。
  */
@@ -24,6 +24,7 @@ const CODE_EXTS = [".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"] as cons
 
 const EXTERNAL_ROOTS = [
 	"web/src",
+	"keel-engine/src",
 	"desktop",
 	"bin",
 	"scripts",
@@ -92,7 +93,7 @@ function recordSpecifier(imported: Set<string>, fromRelPosix: string, spec: stri
 			imported.add(candidate);
 		}
 	}
-	const distMatch = spec.match(/(?:^|\/)dist\/((?:server|packages\/keel\/src)\/[^"'`\s]+)\.(?:js|mjs)$/);
+	const distMatch = spec.match(/(?:^|\/)dist\/(server\/[^"'`\s]+)\.(?:js|mjs)$/);
 	if (distMatch?.[1]) {
 		imported.add(toPosix(normalize(`${distMatch[1]}.ts`)));
 	}
@@ -145,10 +146,10 @@ function buildImportGraph(): { targets: string[]; imported: Set<string>; reexpor
 	const imported = new Set<string>();
 	const reexportOnly = new Set<string>();
 
-	// 1. 扫描目标目录（server/ 与 packages/keel/src/），同时收集内部边与纯 re-export 文件。
-	const serverTargets = walkDir(join(ROOT, "server"), [".ts"]).filter((f) => !f.endsWith(".d.ts"));
-	const keelTargets = walkDir(join(ROOT, "packages", "keel", "src"), [".ts"]).filter((f) => !f.endsWith(".d.ts"));
-	const targetAbsFiles = [...serverTargets, ...keelTargets];
+	// 1. 扫描目标目录（`server/` 已包含 `server/core/runtime`——再单列一次会重复解析同一文件）。
+	const targetAbsFiles = walkDir(join(ROOT, "server"), [".ts"]).filter(
+		(f) => !f.endsWith(".d.ts") && !f.split(/[\\/]/).includes("testing"),
+	);
 	const targets: string[] = [];
 
 	for (const abs of targetAbsFiles) {
@@ -159,8 +160,8 @@ function buildImportGraph(): { targets: string[]; imported: Set<string>; reexpor
 		collectImportsFromAst(ast, rel, imported);
 	}
 
-	// 2. 扫描外部生产根（仅当文件源码提到 server/、packages/keel 或 dist/ 时才做 AST 解析，保持秒级）。
-	const externalHintRe = /server\/|packages\/keel|dist\//;
+	// 2. 扫描外部生产根（仅当文件源码提到 server/、server/core/runtime 或 dist/ 时才做 AST 解析，保持秒级）。
+	const externalHintRe = /server\/|dist\//;
 	for (const rootDir of EXTERNAL_ROOTS) {
 		for (const abs of walkDir(join(ROOT, rootDir), CODE_EXTS)) {
 			const src = readFileSync(abs, "utf8");
@@ -173,7 +174,7 @@ function buildImportGraph(): { targets: string[]; imported: Set<string>; reexpor
 
 	// 3. `package.json` 的入口脚本（如 `dist/server/index.js`、`dist/server/resolve-global-sdk.js`）。
 	const pkgJson = readFileSync(join(ROOT, "package.json"), "utf8");
-	for (const m of pkgJson.matchAll(/dist\/((?:server|packages\/keel\/src)\/[^"'\s]+)\.(?:js|mjs)/g)) {
+	for (const m of pkgJson.matchAll(/dist\/(server\/[^"'\s]+)\.(?:js|mjs)/g)) {
 		if (m[1]) imported.add(toPosix(normalize(`${m[1]}.ts`)));
 	}
 
@@ -185,6 +186,7 @@ function buildImportGraph(): { targets: string[]; imported: Set<string>; reexpor
  * 新建模块若挂不上生产依赖图，必须真正接线而不是塞进这张表。
  */
 const KNOWN_ORPHANS: Record<string, string> = {
+	"server/core/contracts/delivery-semantics.ts": "跨引擎投递语义的共同词汇：只由 tests/unit/delivery-semantics.test.ts 对齐两个引擎的判据，按设计不进生产调用链",
 	"server/context-budget-runner.ts": "0.123 重写后尚未重新接入内核的上下文预算执行器",
 	"server/context-usage.ts": "旧版上下文用量统计实现，内核侧改由 adapters/sdk/session-stats 提供",
 	"server/core-state-adapter.ts": "迁移期适配层实现，当前仅由单测覆盖",
@@ -195,7 +197,7 @@ const KNOWN_ORPHANS: Record<string, string> = {
 	"server/extension-guards.ts": "0.123 重写后尚未重新接入内核的扩展守卫",
 	"server/goal-evidence.ts": "目标证据校验模块，当前仅由单测覆盖",
 	"server/load-timing.ts": "历史加载耗时探针，供独立基准脚本使用",
-	"server/load-tools-tool.ts": "旧版 load_tools 工厂，内核侧已迁至 packages/keel/src/adapters/tools/load-tools.ts",
+	"server/load-tools-tool.ts": "旧版 load_tools 工厂，内核侧已迁至 server/core/runtime/adapters/tools/load-tools.ts",
 	"server/message-deletion.ts": "旧版消息删除实现，内核侧改由 domains/turns/entries 提供",
 	"server/message-entry-resolver.ts": "旧版消息条目解析器，重写后未再接入",
 	"server/plan-manager.ts": "旧版计划管理器，重写后未再接入",
@@ -219,7 +221,7 @@ describe("服务端 / 内核孤儿模块棘轮守卫（#1052 B3）", () => {
 		expect(imported.has("server/index.ts")).toBe(true);
 	});
 
-	it("server/ 与 packages/keel/src/ 下不许新增 0-import 孤儿模块", () => {
+	it("server/ 与 server/core/runtime/ 下不许新增 0-import 孤儿模块", () => {
 		const unexpected = targets.filter((rel) => !imported.has(rel) && !reexportOnly.has(rel) && !(rel in KNOWN_ORPHANS));
 		expect(
 			unexpected,

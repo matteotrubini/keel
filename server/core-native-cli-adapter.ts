@@ -3,7 +3,7 @@ import type {
 	NativeCliLaunched,
 	NativeCliPort,
 	NativeCliTarget,
-} from "../packages/keel/src/contracts/native-cli.js";
+} from "./core/runtime/contracts/native-cli.js";
 import type { ServerMessage } from "./protocol.js";
 import { detachNativeCliTerminal, stopNativeCliTerminal } from "./native-cli-binding.js";
 import { NativeCliHost, type NativeCliHostTerminals } from "./native-cli-host.js";

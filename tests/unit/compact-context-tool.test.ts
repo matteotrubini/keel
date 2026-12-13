@@ -180,6 +180,8 @@ describe("compact-context-tool", () => {
 			expect(res.isError).toBeFalsy();
 			expect(res.details.ok).toBe(true);
 			expect(res.details.scheduled).toBe(true);
+			// 立即压缩靠这个：不带 terminate，模型会接着往这一轮里塞工具调用，压缩只能等它自己停下。
+			expect(res.terminate).toBe(true);
 			expect(res.details.mode).toBe("provided");
 			expect(res.details.summaryChars).toBe(CHECKPOINT.length);
 			expect(res.details.keepRecentTokens).toBe(4000);

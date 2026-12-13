@@ -80,12 +80,12 @@ describe("接线不许再断（源码守卫）", () => {
 	it("宿主建工厂、内核 guarded 取用", () => {
 		const index = readFileSync(join(ROOT, "server", "index.ts"), "utf8");
 		expect(index).toContain("terminalBash: createCoreTerminalBash(");
-		const sessions = readFileSync(join(ROOT, "packages/keel/src/app/engine-sessions.ts"), "utf8");
+		const sessions = readFileSync(join(ROOT, "server/core/runtime/app/engine-sessions.ts"), "utf8");
 		expect(sessions).toContain("terminalBashOption(deps, conv,");
-		const wiring = readFileSync(join(ROOT, "packages/keel/src/app/terminal-bash-wiring.ts"), "utf8");
+		const wiring = readFileSync(join(ROOT, "server/core/runtime/app/terminal-bash-wiring.ts"), "utf8");
 		expect(wiring).toContain("faces.terminalBash");
 		expect(wiring).toContain("noteConversation");
-		const guarded = readFileSync(join(ROOT, "packages/keel/src/adapters/tools/guarded.ts"), "utf8");
+		const guarded = readFileSync(join(ROOT, "server/core/runtime/adapters/tools/guarded.ts"), "utf8");
 		expect(guarded).toContain("options.terminalBash?.()");
 	});
 });

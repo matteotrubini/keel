@@ -3,7 +3,7 @@ import {
 	createRequestReminderExtension,
 	REQUEST_REMINDER_EXTENSION_NAME,
 	type RequestReminder,
-} from "../../packages/keel/src/adapters/sdk/request-reminder.js";
+} from "../../server/core/runtime/adapters/sdk/request-reminder.js";
 
 /**
  * 每轮尾部提醒的通道本身（`context` 钩子）。

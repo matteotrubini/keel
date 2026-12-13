@@ -5,10 +5,10 @@
  * 从没被挂载过（AI 永远看不见），读转录的诉求已由 `conversation` 的 `get_result` / `list`
  * 与随手问的上下文读取覆盖，所以工具本体已删除，只留宿主契约。
  */
-import type { TranscriptInputMessage } from "../packages/keel/src/transcript-input.js";
+import type { TranscriptInputMessage } from "./core/runtime/transcript-input.js";
 import type { ClaimView } from "./claim-store.js";
 
-export { toTranscriptInput, type TranscriptInputMessage } from "../packages/keel/src/transcript-input.js";
+export { toTranscriptInput, type TranscriptInputMessage } from "./core/runtime/transcript-input.js";
 
 export interface ConversationListEntry {
 	id: string;

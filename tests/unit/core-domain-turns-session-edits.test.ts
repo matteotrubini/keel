@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { createSessionEditor, type EditSessionHost } from "../../packages/keel/src/adapters/sdk/session-edits.js";
-import { projectSessionMessages } from "../../packages/keel/src/adapters/sdk/view.js";
-import type { TurnCapableSession } from "../../packages/keel/src/contracts/session.js";
+import { createSessionEditor, type EditSessionHost } from "../../server/core/runtime/adapters/sdk/session-edits.js";
+import { projectSessionMessages } from "../../server/core/runtime/adapters/sdk/view.js";
+import type { TurnCapableSession } from "../../server/core/runtime/contracts/session.js";
 
 type AgentMessages = TurnCapableSession["messages"];
 

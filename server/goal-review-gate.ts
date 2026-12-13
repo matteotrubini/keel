@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/goal-review-gate.js";
+export * from "./core/runtime/goal-review-gate.js";

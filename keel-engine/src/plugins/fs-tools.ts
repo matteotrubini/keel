@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BUILTIN_TOOL_DESCRIPTIONS } from "../../../server/core/contracts/tool-descriptions.js";
 import type { ExecutionBackend } from "../backends/types.js";
 import type { PluginDef } from "../kernel/types.js";
 import { textResult } from "../runtime/tool-registry.js";
@@ -55,9 +56,9 @@ export function createFsToolsPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "read",
+					capabilities: ["fs:read"],
 					namespace: "core",
-					description: "Read UTF-8 text content of a file.",
-					readOnly: true,
+					description: BUILTIN_TOOL_DESCRIPTIONS.read,
 					parameters: {
 						type: "object",
 						properties: {
@@ -83,9 +84,9 @@ export function createFsToolsPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "write",
+					capabilities: ["fs:write"],
 					namespace: "core",
-					description: "Create or overwrite a UTF-8 file.",
-					readOnly: false,
+					description: BUILTIN_TOOL_DESCRIPTIONS.write,
 					parameters: {
 						type: "object",
 						properties: {
@@ -107,9 +108,9 @@ export function createFsToolsPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "edit",
+					capabilities: ["fs:write"],
 					namespace: "core",
-					description: "Replace an exact substring in a file.",
-					readOnly: false,
+					description: BUILTIN_TOOL_DESCRIPTIONS.edit,
 					parameters: {
 						type: "object",
 						properties: {
@@ -138,9 +139,9 @@ export function createFsToolsPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "ls",
+					capabilities: ["fs:read"],
 					namespace: "core",
-					description: "List directory entries.",
-					readOnly: true,
+					description: BUILTIN_TOOL_DESCRIPTIONS.ls,
 					parameters: {
 						type: "object",
 						properties: {
@@ -160,9 +161,9 @@ export function createFsToolsPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "grep",
+					capabilities: ["fs:read"],
 					namespace: "core",
-					description: "Search file contents by regex or substring.",
-					readOnly: true,
+					description: BUILTIN_TOOL_DESCRIPTIONS.grep,
 					parameters: {
 						type: "object",
 						properties: {
@@ -240,9 +241,9 @@ export function createFsToolsPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "find",
+					capabilities: ["fs:read"],
 					namespace: "core",
-					description: "Find files by glob pattern or substring.",
-					readOnly: true,
+					description: BUILTIN_TOOL_DESCRIPTIONS.find,
 					parameters: {
 						type: "object",
 						properties: {

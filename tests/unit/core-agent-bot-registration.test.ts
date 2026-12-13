@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCoreBotChat } from "../../server/core-bot-adapter.js";
 import { setAgentBotHost } from "../../server/device-center/bot-creation-tool.js";
-import { createEngineSessionRegistry } from "../../packages/keel/src/app/engine-sessions.js";
-import { PluginToolsBinder } from "../../packages/keel/src/app/plugin-tools-binder.js";
-import { lazyCatalogInput } from "../../packages/keel/src/domains/tools/lazy-state.js";
+import { createEngineSessionRegistry } from "../../server/core/runtime/app/engine-sessions.js";
+import { PluginToolsBinder } from "../../server/core/runtime/app/plugin-tools-binder.js";
+import { lazyCatalogInput } from "../../server/core/runtime/domains/tools/lazy-state.js";
 
 afterEach(() => {
 	setAgentBotHost(undefined);

@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/mobile-notification-events.js";
+export * from "./core/runtime/mobile-notification-events.js";

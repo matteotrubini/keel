@@ -2,11 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createSubagentRuntime } from "../../packages/keel/src/app/subagent-runtime.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
-import { getSubagentLedger } from "../../packages/keel/src/subagent-ledger.js";
+import { createSubagentRuntime } from "../../server/core/runtime/app/subagent-runtime.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
+import { getSubagentLedger } from "../../server/core/runtime/subagent-ledger.js";
 
 function fakeRuntime() {
 	const registry = new ConversationRegistry<Conversation>();

@@ -1,6 +1,6 @@
 import type { PromptAttachment, QueuedPromptItem, UiContentBlock, UiMessage, UiState } from "./types";
 import { hasSendableContent } from "./composer-gate";
-import { removeQueuedByIndexOrText } from "../../packages/keel/src/queue-utils.js";
+import { removeQueuedByIndexOrText } from "../../server/core/runtime/queue-utils.js";
 import { formatStreamingPrompt, readTextQuote, splitQuotedPrompt } from "../../server/text-quote.js";
 
 export const OPTIMISTIC_ADD_TTL_MS = 15_000;

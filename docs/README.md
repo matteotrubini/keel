@@ -32,41 +32,43 @@
 
 ## 二、模块专题（★★）
 
-| 文档                                                                           | 主题                                                                                                                                                        | 何时读                                                 |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| [`architecture-browser.md`](architecture-browser.md)                           | 内置浏览器模块、桌面 browser/agent/split、可信原生页面桥、数据与打包                                                                                        | 动浏览器、桌面组合、Web 原生操作                       |
-| [`architecture-plugin-ui.md`](architecture-plugin-ui.md)                       | 插件界面集成与 UI 扩展点：renderer 渲染、聊天正文装饰（`chatDecorations`）、宿主动作桥与语言单源、静态服务、常驻播放器、slot 框架（挂载点/合并优先级/弹窗） | 动 UI 插槽、插件前端集成、正文高亮                     |
-| [`architecture-plugin-host-api.md`](architecture-plugin-host-api.md)           | 插件宿主 API 清单：目录授权与跨目录 fs、requestPermission、schedule、project/openSession、多根工作区、MCP 工具桥、注册面                                    | 加宿主能力、改插件 API 边界                            |
-| [`architecture-plugin-market.md`](architecture-plugin-market.md)               | 插件市场、验收与运营面：市场清单与一键安装、仓库自带真实插件、回归测试要求、设置页扩展菜单                                                                  | 动市场、插件验收与设置页                               |
-| [`architecture-desktop-update.md`](architecture-desktop-update.md)             | 桌面应用内更新：主进程状态机、能力判定（dev/便携/无 feed）、失败分类、发布说明、IPC 三面对齐                                                                | 动桌面更新、更新面板、发布说明                         |
-| [`architecture-desktop-runtime.md`](architecture-desktop-runtime.md)           | 桌面更新演进方案（设计稿）：壳/运行时双层、自有密钥签名、版本闸门、三平台矩阵、切换与回滚、分阶段落地                                                       | 规划桌面运行时自更新、免证书路线、发布产物改造         |
-| [`architecture-kernel.md`](architecture-kernel.md)                             | 内核与客户端：一份运行时/一个内核、数据目录单实例锁、壳的内核判定、一键装系统服务、`/api/health.kernel`                                                     | 动内核启动、桌面拉起内核、服务安装、单实例约束         |
-| [`architecture-keel-engine.md`](architecture-keel-engine.md)                   | 独立引擎 `keel` 架构方案：基于 `@earendil-works/pi-ai`、DSH 式极简微内核（`provide/inject/effect`/Profile 替换）+ Pi 式运行态原语、不动现有 `pi` 引擎       | 开发或演进 `keel-engine/` 独立引擎                     |
-| [`architecture-keel-engine-target.md`](architecture-keel-engine-target.md)     | 独立引擎 `keel` 目标形态（设计稿）：三条公理、八个端口、六条不变量与守卫、七条设计决策、五步落地与验收                                                      | 规划 keel 引擎重构、收敛宿主适配层、设计一致性测试     |
-| [`architecture-pi-acp-engine.md`](architecture-pi-acp-engine.md)               | 独立引擎 `pi-acp`：真 pi CLI 经 `pi-acp` 适配器走 ACP；与内置 `pi` 引擎的区别、MCP 走 pi 自己的 `mcp.json`、能力位与注册面                                  | 动 pi-acp 引擎、排查 ACP 引擎 MCP/模型/档位            |
-| [`architecture-conversation-package.md`](architecture-conversation-package.md) | 对话管理组件（设计稿）：端口与适配器装配（不引微内核）、六个端口、引擎适配器与一致性测试包、四级保真度与归档双表示、单元工作即事务                          | 做跨引擎会话转换、补引擎读写适配器、给外部提供对话接口 |
-| [`architecture-system-integration.md`](architecture-system-integration.md)     | Windows 系统集成：默认浏览器/文件关联注册表布局、UserChoice 限制、argv/单实例打开链路、office 插件工作区外与远程文档                                        | 动桌面默认应用、双击打开、文件关联                     |
-| [`plugin-hongguo.md`](plugin-hongguo.md)                                       | hongguo 插件：悬浮 / 分屏播放、选集续播、媒体代理、FFmpeg、缓存与常驻生命周期                                                                               | 动短剧播放器、播放布局或媒体接口                       |
-| [`mobile.md`](mobile.md)                                                       | React + Capacitor 手机客户端、设备中心登录与多设备切换、极光 / APNs 通知与构建验收                                                                          | 动手机 App、后台通知、native 设备连接                  |
-| [`mobile-local-engine.md`](mobile-local-engine.md)                             | 本机引擎：APK 内 rootfs + Node 跑 pi-web-ui、proot 免 root、三模式连接与仓库策略                                                                            | 动 mobile/local-engine、Android 壳、手机独立运行       |
-| [`architecture-terminal.md`](architecture-terminal.md)                         | 终端 PTY、SCM 只读走 execFile、`ownerKind` 归属、bash 接管分流、SDK process patch hook                                                                      | 动终端、bash 路由、Git 面板                            |
-| [`architecture-attachments.md`](architecture-attachments.md)                   | 附件 / 图片 / 视觉桥、预览嗅探与 GBK 回退、512KB 上限、媒体 Range、上传下载安全                                                                             | 动附件、预览、文件保存                                 |
-| [`architecture-system-prompt.md`](architecture-system-prompt.md)               | 系统提示词组装链路：`compose` 模板、`{{tools}}` 目录、override 钩子、项目上下文文件                                                                         | 动提示词、工具描述、上下文注入                         |
-| [`tool-context-budget.md`](tool-context-budget.md)                             | 工具上下文预算：文案精简、逐工具覆盖、延迟加载、前缀缓存硬约束、只读去重、证据外置、压缩指令                                                                | 工具多到吃预算、延迟加载、上下文优化                   |
-| [`i18n.md`](i18n.md)                                                           | 模块字典、全部语言翻译源、语言包同步与 Canvas 运行消息                                                                                                      | 动界面文案、语言包或翻译工具                           |
-| [`architecture-canvas.md`](architecture-canvas.md)                             | 画布协同：`@画布` 引用、revision 保存、定时/事件触发、语音节点与媒体、每轮执行与返工、Git 隔离产物                                                          | 动画布、图形工作流、音频自动化、产物回写               |
-| [`architecture-sandbox.md`](architecture-sandbox.md)                           | 沙盒工作区：身份与准入、基线写回三方比较、生命周期冻结、验证重点                                                                                            | 动沙盒、写回、执行边界                                 |
-| [`architecture-remote-workspace.md`](architecture-remote-workspace.md)         | 远程 SSH 工作区桥接：SDK ops 契约完备性与锚点、图片 MIME 判据、流式读取、已知边界                                                                           | 动远程工作区、SFTP 读写、文件类工具多态                |
-| [`root-cause-boundaries.md`](root-cause-boundaries.md)                         | 根因整改边界：稳定归属、取消代次、持久提交与安全清理、工作树清理、HTTP 传输                                                                                 | 动异步/归属/清理/网络请求                              |
-| [`goal-conversation-design.md`](goal-conversation-design.md)                   | 目标模式 2.0 设计：执行对话 + 审查者主对话、服务端轮次与熔断、证据注入                                                                                      | 动目标模式、审查循环                                   |
-| [`preset-sharing.md`](preset-sharing.md)                                       | 预设导入导出：白名单净化、dryRun、一键分享、社区目录与 gh 回落                                                                                              | 动设置预设、分享流程                                   |
-| [`device-center.md`](device-center.md)                                         | 设备中心：Hub 与连接器、绑定配对、群聊、单端口 `/device/<id>/` 与 CSP sandbox                                                                               | 动设备中心服务端                                       |
-| [`device-collaboration.md`](device-collaboration.md)                           | 群组 / Bot / 跨设备协作硬约束：任务派发、Bot registry lease、并发调度、任务恢复、交付审查、远程桌面                                                         | 动群任务、Bot、跨设备协作、交付流                      |
-| [`group-orchestration.md`](group-orchestration.md)                             | 群组 AI 路由、工单持久化、Superagent 渠道与执行协作                                                                                                         | 动群组调度与工单                                       |
-| [`device-desktop.md`](device-desktop.md)                                       | 远程桌面：原生 JPEG over WS、平台权限、只读强制、禁用中继的本地接口                                                                                         | 动远程桌面                                             |
-| [`streaming-stability.md`](streaming-stability.md)                             | 流式消息稳定性：身份贯穿三层、不卸载不重置、不移动阅读位置                                                                                                  | 动消息渲染 / 流式状态                                  |
-| [`loading-performance.md`](loading-performance.md)                             | 加载优化：首屏动态导入、`DeferredMount` 语义、历史对话加载                                                                                                  | 动首屏、懒加载、大列表                                 |
-| [`single-source-remediation.md`](single-source-remediation.md)                 | 单源收口清单：同一能力多份实现的审计证据、已分叉项、分批修复计划与守卫                                                                                      | 发现同一能力有两份实现、或提交前自查本批守卫           |
+| 文档                                                                         | 主题                                                                                                                                                        | 何时读                                                 |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`architecture-browser.md`](architecture-browser.md)                         | 内置浏览器模块、桌面 browser/agent/split、可信原生页面桥、数据与打包                                                                                        | 动浏览器、桌面组合、Web 原生操作                       |
+| [`architecture-plugin-ui.md`](architecture-plugin-ui.md)                     | 插件界面集成与 UI 扩展点：renderer 渲染、聊天正文装饰（`chatDecorations`）、宿主动作桥与语言单源、静态服务、常驻播放器、slot 框架（挂载点/合并优先级/弹窗） | 动 UI 插槽、插件前端集成、正文高亮                     |
+| [`architecture-plugin-host-api.md`](architecture-plugin-host-api.md)         | 插件宿主 API 清单：目录授权与跨目录 fs、requestPermission、schedule、project/openSession、多根工作区、MCP 工具桥、注册面                                    | 加宿主能力、改插件 API 边界                            |
+| [`architecture-plugin-market.md`](architecture-plugin-market.md)             | 插件市场、验收与运营面：市场清单与一键安装、仓库自带真实插件、回归测试要求、设置页扩展菜单                                                                  | 动市场、插件验收与设置页                               |
+| [`architecture-desktop-update.md`](architecture-desktop-update.md)           | 桌面应用内更新：主进程状态机、能力判定（dev/便携/无 feed）、失败分类、发布说明、IPC 三面对齐                                                                | 动桌面更新、更新面板、发布说明                         |
+| [`architecture-desktop-runtime.md`](architecture-desktop-runtime.md)         | 桌面更新演进方案（设计稿）：壳/运行时双层、自有密钥签名、版本闸门、三平台矩阵、切换与回滚、分阶段落地                                                       | 规划桌面运行时自更新、免证书路线、发布产物改造         |
+| [`architecture-kernel.md`](architecture-kernel.md)                           | 内核与客户端：一份运行时/一个内核、数据目录单实例锁、壳的内核判定、一键装系统服务、`/api/health.kernel`                                                     | 动内核启动、桌面拉起内核、服务安装、单实例约束         |
+| [`architecture-keel-engine.md`](architecture-keel-engine.md)                 | 独立引擎 `keel` 架构方案：基于 `@earendil-works/pi-ai`、DSH 式极简微内核（`provide/inject/effect`/Profile 替换）+ Pi 式运行态原语、不动现有 `pi` 引擎       | 开发或演进 `keel-engine/` 独立引擎                     |
+| [`architecture-keel-engine-target.md`](architecture-keel-engine-target.md)   | 独立引擎 `keel` 目标形态（设计稿）：三条公理、八个端口、六条不变量与守卫、七条设计决策、五步落地与验收                                                      | 规划 keel 引擎重构、收敛宿主适配层、设计一致性测试     |
+| [`architecture-pi-acp-engine.md`](architecture-pi-acp-engine.md)             | 独立引擎 `pi-acp`：真 pi CLI 经 `pi-acp` 适配器走 ACP；与内置 `pi` 引擎的区别、MCP 走 pi 自己的 `mcp.json`、能力位与注册面                                  | 动 pi-acp 引擎、排查 ACP 引擎 MCP/模型/档位            |
+| [`architecture-conversation-kernel.md`](architecture-conversation-kernel.md) | 对话内核（设计稿）：端口与适配器装配（不引微内核）、六个端口、引擎适配器与一致性测试包、四级保真度与归档双表示、单元工作即事务                              | 做跨引擎会话转换、补引擎读写适配器、给外部提供对话接口 |
+| [`architecture-system-integration.md`](architecture-system-integration.md)   | Windows 系统集成：默认浏览器/文件关联注册表布局、UserChoice 限制、argv/单实例打开链路、office 插件工作区外与远程文档                                        | 动桌面默认应用、双击打开、文件关联                     |
+| [`plugin-hongguo.md`](plugin-hongguo.md)                                     | hongguo 插件：悬浮 / 分屏播放、选集续播、媒体代理、FFmpeg、缓存与常驻生命周期                                                                               | 动短剧播放器、播放布局或媒体接口                       |
+| [`mobile.md`](mobile.md)                                                     | React + Capacitor 手机客户端、设备中心登录与多设备切换、极光 / APNs 通知与构建验收                                                                          | 动手机 App、后台通知、native 设备连接                  |
+| [`mobile-local-engine.md`](mobile-local-engine.md)                           | 本机引擎：APK 内 rootfs + Node 跑 pi-web-ui、proot 免 root、三模式连接与仓库策略                                                                            | 动 mobile/local-engine、Android 壳、手机独立运行       |
+| [`architecture-terminal.md`](architecture-terminal.md)                       | 终端 PTY、SCM 只读走 execFile、`ownerKind` 归属、bash 接管分流、SDK process patch hook                                                                      | 动终端、bash 路由、Git 面板                            |
+| [`architecture-attachments.md`](architecture-attachments.md)                 | 附件 / 图片 / 视觉桥、预览嗅探与 GBK 回退、512KB 上限、媒体 Range、上传下载安全                                                                             | 动附件、预览、文件保存                                 |
+| [`architecture-system-prompt.md`](architecture-system-prompt.md)             | 系统提示词组装链路：`compose` 模板、`{{tools}}` 目录、override 钩子、项目上下文文件                                                                         | 动提示词、工具描述、上下文注入                         |
+| [`tool-context-budget.md`](tool-context-budget.md)                           | 工具上下文预算：文案精简、逐工具覆盖、延迟加载、前缀缓存硬约束、只读去重、证据外置、压缩指令                                                                | 工具多到吃预算、延迟加载、上下文优化                   |
+| [`i18n.md`](i18n.md)                                                         | 模块字典、全部语言翻译源、语言包同步与 Canvas 运行消息                                                                                                      | 动界面文案、语言包或翻译工具                           |
+| [`architecture-canvas.md`](architecture-canvas.md)                           | 画布协同：`@画布` 引用、revision 保存、定时/事件触发、语音节点与媒体、每轮执行与返工、Git 隔离产物                                                          | 动画布、图形工作流、音频自动化、产物回写               |
+| [`architecture-sandbox.md`](architecture-sandbox.md)                         | 沙盒工作区：身份与准入、基线写回三方比较、生命周期冻结、验证重点                                                                                            | 动沙盒、写回、执行边界                                 |
+| [`architecture-remote-workspace.md`](architecture-remote-workspace.md)       | 远程 SSH 工作区桥接：SDK ops 契约完备性与锚点、图片 MIME 判据、流式读取、已知边界                                                                           | 动远程工作区、SFTP 读写、文件类工具多态                |
+| [`root-cause-boundaries.md`](root-cause-boundaries.md)                       | 根因整改边界：稳定归属、取消代次、持久提交与安全清理、工作树清理、HTTP 传输                                                                                 | 动异步/归属/清理/网络请求                              |
+| [`goal-conversation-design.md`](goal-conversation-design.md)                 | 目标模式 2.0 设计：执行对话 + 审查者主对话、服务端轮次与熔断、证据注入                                                                                      | 动目标模式、审查循环                                   |
+| [`architecture-auto-mode.md`](architecture-auto-mode.md)                     | 全自动模式设计稿 v2.5：ledger 单事件源 + 其余全为 fold 投影、一个垂直切片（pure/io）、Scope 装配、冻结验收 + 三态机械反证、终局只由机械门定义               | 做无人值守长跑、逐项派单与验收、无损压缩               |
+| [`architecture-packages-retirement.md`](architecture-packages-retirement.md) | `packages/` 退役施工图：目标布局 `server/core/{contracts,conversation,runtime}`、四个阶段、每阶段验收与回滚、契约层取舍                                     | 搬 `packages/`、动 `server/core/`、评估可删除性        |
+| [`preset-sharing.md`](preset-sharing.md)                                     | 预设导入导出：白名单净化、dryRun、一键分享、社区目录与 gh 回落                                                                                              | 动设置预设、分享流程                                   |
+| [`device-center.md`](device-center.md)                                       | 设备中心：Hub 与连接器、绑定配对、群聊、单端口 `/device/<id>/` 与 CSP sandbox                                                                               | 动设备中心服务端                                       |
+| [`device-collaboration.md`](device-collaboration.md)                         | 群组 / Bot / 跨设备协作硬约束：任务派发、Bot registry lease、并发调度、任务恢复、交付审查、远程桌面                                                         | 动群任务、Bot、跨设备协作、交付流                      |
+| [`group-orchestration.md`](group-orchestration.md)                           | 群组 AI 路由、工单持久化、Superagent 渠道与执行协作                                                                                                         | 动群组调度与工单                                       |
+| [`device-desktop.md`](device-desktop.md)                                     | 远程桌面：原生 JPEG over WS、平台权限、只读强制、禁用中继的本地接口                                                                                         | 动远程桌面                                             |
+| [`streaming-stability.md`](streaming-stability.md)                           | 流式消息稳定性：身份贯穿三层、不卸载不重置、不移动阅读位置                                                                                                  | 动消息渲染 / 流式状态                                  |
+| [`loading-performance.md`](loading-performance.md)                           | 加载优化：首屏动态导入、`DeferredMount` 语义、历史对话加载                                                                                                  | 动首屏、懒加载、大列表                                 |
+| [`single-source-remediation.md`](single-source-remediation.md)               | 单源收口清单：同一能力多份实现的审计证据、已分叉项、分批修复计划与守卫                                                                                      | 发现同一能力有两份实现、或提交前自查本批守卫           |
 
 ## 三、运维与接入（★）
 
@@ -83,33 +85,35 @@
 
 ## 四、参考材料（○，不必通读）
 
-| 位置                                                                     | 内容                                                                                                                              |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| [`agent-bot-design.md`](agent-bot-design.md)                             | Bot 独立化设计稿：私聊（普通对话+Bot 绑定）/群聊派活、一句话创建、独立记忆与预算                                                  |
-| [`architecture-universal-cordis.md`](architecture-universal-cordis.md)   | 外部引擎宿主层拆解方案稿：按契约切（ACP 子代理运行态 → 装配 → 纯函数规划器），Cordis 原语只在子代理域试点；含量化基线与被否决方案 |
-| [`architecture-keel-engine-meter.md`](architecture-keel-engine-meter.md) | `keel-engine` 用量计量与对话生命周期方案稿：底栏三项读数、恢复/压缩/中断/关停的计量模型与副作用回收                               |
-| [`proposals/`](proposals)                                                | 设计与历史决策（渠道任务面、消息中心、画布音频与触发、渠道 S0、预案）；已落地部分以对应 architecture 文档为准                     |
-| [`presets/README.md`](presets/README.md) · [`examples/`](examples)       | 预设交换格式示例与内置预设样例                                                                                                    |
+| 位置                                                                             | 内容                                                                                                                              |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| [`architecture-keel-prompt-ownership.md`](architecture-keel-prompt-ownership.md) | 提示词归属决策记录：宿主产文案 / 引擎只拼接 / 驱动只取数；三种归属方案的代价对照与「是否给驱动设行数上限」的结论（不设）          |
+| [`agent-bot-design.md`](agent-bot-design.md)                                     | Bot 独立化设计稿：私聊（普通对话+Bot 绑定）/群聊派活、一句话创建、独立记忆与预算                                                  |
+| [`architecture-universal-cordis.md`](architecture-universal-cordis.md)           | 外部引擎宿主层拆解方案稿：按契约切（ACP 子代理运行态 → 装配 → 纯函数规划器），Cordis 原语只在子代理域试点；含量化基线与被否决方案 |
+| [`architecture-keel-engine-meter.md`](architecture-keel-engine-meter.md)         | `keel-engine` 用量计量与对话生命周期方案稿：底栏三项读数、恢复/压缩/中断/关停的计量模型与副作用回收                               |
+| [`proposals/`](proposals)                                                        | 设计与历史决策（渠道任务面、消息中心、画布音频与触发、渠道 S0、预案）；已落地部分以对应 architecture 文档为准                     |
+| [`presets/README.md`](presets/README.md) · [`examples/`](examples)               | 预设交换格式示例与内置预设样例                                                                                                    |
 
 ## 五、按场景的阅读路线
 
-| 我要…                        | 先读                                                                                                                        |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 改跨端协议 / 快照 / 会话     | `architecture-core.md` → `agent-rules.md`（协议与数据安全）                                                                 |
-| 加或改工具                   | `agent-rules.md`（工具与提示词）→ `tool-context-budget.md` → `architecture-system-prompt.md`                                |
-| 改样式 / 主题 / 布局         | `agent-rules.md`（UI 布局与样式）→ `architecture-ui.md`（主题、CSS 分层、中央列几何、全局字号缩放）                         |
-| 动终端 / bash                | `architecture-terminal.md` → `agent-rules.md`（命令与恢复状态边界）                                                         |
-| 动画布 / 图形工作流          | `architecture-canvas.md` → `root-cause-boundaries.md`                                                                       |
-| 动 Bot 独立化 / 记忆         | `agent-bot-design.md` → `device-collaboration.md` → `tool-context-budget.md`                                                |
-| 动群组 / 设备中心            | `device-collaboration.md` → `device-center.md` → `device-center-deployment.md`                                              |
-| 动插件 / UI 插槽 / MCP       | `architecture-plugins.md` → `architecture-plugin-ui.md` → `agent-rules.md`（插件版本号、`arrange.label`、peerDependencies） |
-| 动投递 / 子代理 / 审批       | `architecture-runtime.md` → `architecture-core.md`（异步归属）→ `agent-rules.md`（运行态铁律）                              |
-| 动目标模式 / 委派 / 计划模式 | `goal-conversation-design.md` → `agent-rules.md`（运行态铁律）                                                              |
-| 动沙盒                       | `architecture-sandbox.md` → `root-cause-boundaries.md`                                                                      |
-| 动远程工作区 / SFTP          | `architecture-remote-workspace.md` → `agent-rules.md`（运行态铁律）                                                         |
-| 不开网页也要跑 / 常驻执行者  | `unattended-operation.md` → `architecture-plugins.md`（生命周期与权限）                                                     |
-| 排查内存 / 上下文爆炸        | `tool-context-budget.md` → `loading-performance.md` → `streaming-stability.md`                                              |
-| 部署 / 排障环境变量          | `deployment.md` → `env-vars.md`（设备中心另见 `device-center-deployment.md`）                                               |
+| 我要…                        | 先读                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 改跨端协议 / 快照 / 会话     | `architecture-core.md` → `agent-rules.md`（协议与数据安全）                                                                                      |
+| 加或改工具                   | `agent-rules.md`（工具与提示词）→ `tool-context-budget.md` → `architecture-system-prompt.md`                                                     |
+| 改样式 / 主题 / 布局         | `agent-rules.md`（UI 布局与样式）→ `architecture-ui.md`（主题、CSS 分层、中央列几何、全局字号缩放）                                              |
+| 动终端 / bash                | `architecture-terminal.md` → `agent-rules.md`（命令与恢复状态边界）                                                                              |
+| 动画布 / 图形工作流          | `architecture-canvas.md` → `root-cause-boundaries.md`                                                                                            |
+| 动 Bot 独立化 / 记忆         | `agent-bot-design.md` → `device-collaboration.md` → `tool-context-budget.md`                                                                     |
+| 动群组 / 设备中心            | `device-collaboration.md` → `device-center.md` → `device-center-deployment.md`                                                                   |
+| 动插件 / UI 插槽 / MCP       | `architecture-plugins.md` → `architecture-plugin-ui.md` → `agent-rules.md`（插件版本号、`arrange.label`、peerDependencies）                      |
+| 动投递 / 子代理 / 审批       | `architecture-runtime.md` → `architecture-core.md`（异步归属）→ `agent-rules.md`（运行态铁律）                                                   |
+| 动目标模式 / 委派 / 计划模式 | `goal-conversation-design.md` → `agent-rules.md`（运行态铁律）                                                                                   |
+| 做全自动 / 无人值守长跑      | `architecture-auto-mode.md` → `goal-conversation-design.md` → `unattended-operation.md` → `architecture-keel-engine-target.md`（不为模式加代码） |
+| 动沙盒                       | `architecture-sandbox.md` → `root-cause-boundaries.md`                                                                                           |
+| 动远程工作区 / SFTP          | `architecture-remote-workspace.md` → `agent-rules.md`（运行态铁律）                                                                              |
+| 不开网页也要跑 / 常驻执行者  | `unattended-operation.md` → `architecture-plugins.md`（生命周期与权限）                                                                          |
+| 排查内存 / 上下文爆炸        | `tool-context-budget.md` → `loading-performance.md` → `streaming-stability.md`                                                                   |
+| 部署 / 排障环境变量          | `deployment.md` → `env-vars.md`（设备中心另见 `device-center-deployment.md`）                                                                    |
 
 ## 六、维护约定
 

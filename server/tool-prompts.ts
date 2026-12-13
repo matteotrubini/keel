@@ -2,7 +2,7 @@ import { Type } from "typebox";
 
 /**
  * bash 的模型可见面（description / snippet / guidelines / schema）**已上移内核**：
- * 真正注册它的是 `packages/keel/src/adapters/tools/guarded.ts`，宿主不能反向被 import。
+ * 真正注册它的是 `server/core/runtime/adapters/tools/guarded.ts`，宿主不能反向被 import。
  * 这里只转出，宿主侧（终端工具、单测）的既有 import 不用改。改文案请改那份单源。
  */
 export {
@@ -10,7 +10,7 @@ export {
 	BASH_PARAMETERS,
 	BASH_PROMPT_GUIDELINES,
 	BASH_PROMPT_SNIPPET,
-} from "../packages/keel/src/adapters/tools/bash-prompt.js";
+} from "./core/runtime/adapters/tools/bash-prompt.js";
 
 export const EDIT_DESCRIPTION = "Replace unique oldText with newText in a file. Non-overlapping edits only.";
 

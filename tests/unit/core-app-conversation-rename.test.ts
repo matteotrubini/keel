@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { conversationTitle } from "../../packages/keel/src/agent-formatters.js";
-import { renameSessionFile, readSessionName } from "../../packages/keel/src/adapters/sdk/session-info.js";
+import { conversationTitle } from "../../server/core/runtime/agent-formatters.js";
+import { renameSessionFile, readSessionName } from "../../server/core/runtime/adapters/sdk/session-info.js";
 import {
 	createConversationDispatchHandlers,
 	type ConversationDispatchOptions,
-} from "../../packages/keel/src/app/conversation-handlers.js";
-import { restoreTranscriptTitle } from "../../packages/keel/src/app/host-frames.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/app/conversation-handlers.js";
+import { restoreTranscriptTitle } from "../../server/core/runtime/app/host-frames.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 const HEADER = { type: "session", version: 3, id: "s1", timestamp: "2024-01-01T00:00:00Z", cwd: "/work/demo" };

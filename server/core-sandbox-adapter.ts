@@ -1,6 +1,6 @@
-import type { SandboxLocated, SandboxPort } from "../packages/keel/src/contracts/sandbox.js";
-import type { ServerMessage } from "../packages/keel/src/protocol.js";
-import type { ServerLang } from "../packages/keel/src/i18n.js";
+import type { SandboxLocated, SandboxPort } from "./core/runtime/contracts/sandbox.js";
+import type { ServerMessage } from "./core/runtime/protocol.js";
+import type { ServerLang } from "./core/runtime/i18n.js";
 import { SandboxManager } from "./sandbox-data.js";
 
 export interface CoreSandboxOptions {

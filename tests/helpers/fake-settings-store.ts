@@ -1,9 +1,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SettingsStorePort } from "../../packages/keel/src/contracts/settings-store.js";
-import type { ClientState } from "../../packages/keel/src/projects-schema.js";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "../../packages/keel/src/settings-schema.js";
+import type { SettingsStorePort } from "../../server/core/runtime/contracts/settings-store.js";
+import type { ClientState } from "../../server/core/runtime/projects-schema.js";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "../../server/core/runtime/settings-schema.js";
 
 /**
  * `SettingsStorePort` 的测试假体：只在内存里记事，**不重算任何归一化与墓碑规则**

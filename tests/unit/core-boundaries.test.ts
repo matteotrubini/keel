@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
-const coreDir = join(root, "packages", "keel", "src");
+const coreDir = join(root, "server", "core", "runtime");
 
 const LAYERS = ["contracts", "kernel", "domains", "adapters", "app"] as const;
 type Layer = (typeof LAYERS)[number];
@@ -27,25 +27,24 @@ const MAX_CORE_FILE_LINES = 600;
  */
 const LEGACY_LEAF_BUDGET: Record<string, number> = {
 	// 2026-12-09：#1155 把协议涨到 4043 未同步；#1171 又加 6 行 historyAvailable（压缩卡能否取折叠历史）。
-	"packages/keel/src/protocol.ts": 4049,
-	"packages/keel/src/subagents.ts": 2183,
+	"server/core/runtime/protocol.ts": 4049,
+	"server/core/runtime/subagents.ts": 2183,
 	// P2 给 write/edit 注入远程工作区操作（+1 行）：仍是只许降，下一个改它的人请顺手压回去。
-	"packages/keel/src/tool-guards.ts": 920,
-	"packages/keel/src/hashline-engine.ts": 876,
+	"server/core/runtime/tool-guards.ts": 920,
+	"server/core/runtime/hashline-engine.ts": 876,
 	// 工具目录（纯数据 + 纯函数，P2 从 server/tool-manager.ts 整份搬入）。
-	"packages/keel/src/tool-catalog.ts": 756,
-	"packages/keel/src/subagent-templates.ts": 732,
+	"server/core/runtime/subagent-templates.ts": 732,
 	// 分发表的装配面：一张平铺的接线表（bg-task / note-delivery / 会话实体都在这里汇合）。
 	// 拆开只会把同一份接线撒到多个文件，所以留在这里，但只许降。
-	"packages/keel/src/app/dispatch-handlers.ts": 610,
+	"server/core/runtime/app/dispatch-handlers.ts": 610,
 };
 
 /** 只允许这些路径碰 SDK 与喂轮出口；其余层只认 `contracts/session.ts` 的窄面。 */
 const SDK_BOUNDARY = [
-	"packages/keel/src/domains/turns/feed.ts",
-	"packages/keel/src/adapters/sdk/",
-	"packages/keel/src/adapters/models/",
-	"packages/keel/src/adapters/tools/",
+	"server/core/runtime/domains/turns/feed.ts",
+	"server/core/runtime/adapters/sdk/",
+	"server/core/runtime/adapters/models/",
+	"server/core/runtime/adapters/tools/",
 ];
 
 /**
@@ -53,29 +52,29 @@ const SDK_BOUNDARY = [
  * 搬入不是新授权，这张表只许变短——每条都要么被端口反转掉，要么被改造成只认 `contracts/` 的窄面。
  */
 const LEGACY_LEAF_SDK = new Set([
-	"packages/keel/src/agent-formatters.ts",
-	"packages/keel/src/ask-user-question-tool.ts",
-	"packages/keel/src/browser-page-tool.ts",
-	"packages/keel/src/engine-catalog.ts",
-	"packages/keel/src/serialize.ts",
-	"packages/keel/src/session-branch.ts",
-	"packages/keel/src/session-list-scan.ts",
-	"packages/keel/src/session-open.ts",
-	"packages/keel/src/session-parser.ts",
-	"packages/keel/src/session-projection.ts",
-	"packages/keel/src/session-search.ts",
-	"packages/keel/src/session-turns.ts",
-	"packages/keel/src/subagent-security-gate.ts",
-	"packages/keel/src/subagents.ts",
-	"packages/keel/src/tool-guards.ts",
-	"packages/keel/src/tool-overrides.ts",
+	"server/core/runtime/agent-formatters.ts",
+	"server/core/runtime/ask-user-question-tool.ts",
+	"server/core/runtime/browser-page-tool.ts",
+	"server/core/runtime/engine-catalog.ts",
+	"server/core/runtime/serialize.ts",
+	"server/core/runtime/session-branch.ts",
+	"server/core/runtime/session-list-scan.ts",
+	"server/core/runtime/session-open.ts",
+	"server/core/runtime/session-parser.ts",
+	"server/core/runtime/session-projection.ts",
+	"server/core/runtime/session-search.ts",
+	"server/core/runtime/session-turns.ts",
+	"server/core/runtime/subagent-security-gate.ts",
+	"server/core/runtime/subagents.ts",
+	"server/core/runtime/tool-guards.ts",
+	"server/core/runtime/tool-overrides.ts",
 ]);
 
 function inSdkBoundary(rel: string): boolean {
 	return SDK_BOUNDARY.some((prefix) => rel === prefix || rel.startsWith(prefix));
 }
 
-/** 老叶子 = `packages/keel/src/<m>.ts`（直接躺在 src 根，不属于五个分层）。 */
+/** 老叶子 = `server/core/runtime/<m>.ts`（直接躺在 src 根，不属于五个分层）。 */
 function isLegacyLeaf(rel: string): boolean {
 	const parts = rel.split("/");
 	return parts[2] === "src" && parts.length === 4 && !(LAYERS as readonly string[]).includes(parts[3]);
@@ -105,7 +104,8 @@ function toRepoPath(file: string, spec: string): string | undefined {
 
 function layerOf(rel: string): Layer | undefined {
 	const parts = rel.split("/");
-	return parts[0] === "packages" && parts[1] === "keel" && parts[2] === "src" && LAYERS.includes(parts[3] as Layer)
+	// P3：产品运行时已搬进 `server/core/runtime`，层号仍落在第 4 段（与原 packages/keel/src 同深度）。
+	return parts[0] === "server" && parts[1] === "core" && parts[2] === "runtime" && LAYERS.includes(parts[3] as Layer)
 		? (parts[3] as Layer)
 		: undefined;
 }
@@ -194,7 +194,7 @@ describe("keel/src 分层边界", () => {
 	it("老叶子只能往下引（contracts 可以，kernel/domains/adapters/app 不行）", () => {
 		const violations: string[] = [];
 		for (const file of files) {
-			if (!isLegacyLeaf(file.rel) || file.rel === "packages/keel/src/index.ts") continue;
+			if (!isLegacyLeaf(file.rel) || file.rel === "server/core/runtime/index.ts") continue;
 			for (const spec of specifiers(readFileSync(file.abs, "utf8"))) {
 				const target = toRepoPath(file.abs, spec);
 				const layer = target ? layerOf(target) : undefined;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
 import {
 	buildConversationsFrame,
 	pushConversations,
 	type ConversationFrameFact,
 	type ConversationsFrameInput,
-} from "../../packages/keel/src/domains/history/frame.js";
+} from "../../server/core/runtime/domains/history/frame.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 const CWD = "/p/demo";

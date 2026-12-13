@@ -9,7 +9,7 @@
  * 过户用「先放手、再接手」两步（`dismissConversation` 只丢内存、保留落盘，`adoptHeldConversation`
  * 从同一份会话存储读回来），任何一刻都只有一个 writer；接不回来就原路退回原席位。
  */
-import { isPseudoClientId, isUnattendedClientId } from "../../packages/keel/src/client-id-utils.js";
+import { isPseudoClientId, isUnattendedClientId } from "../core/runtime/client-id-utils.js";
 import { normalizePathKey } from "../client-state.js";
 import type { ElsewhereRunning } from "../protocol.js";
 import type { UniversalConversation } from "./universal-types.js";

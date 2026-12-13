@@ -3,7 +3,7 @@ import {
 	createConversationHost,
 	createMemoryStore,
 	type ConversationRecord,
-} from "../../packages/conversation/src/index.js";
+} from "../../server/core/conversation/index.js";
 
 function record(overrides: Partial<ConversationRecord> = {}): ConversationRecord {
 	return {

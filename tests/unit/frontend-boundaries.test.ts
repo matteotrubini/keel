@@ -17,6 +17,28 @@ const WEB_SRC = join(ROOT, "web", "src");
  * `import type` 与类型查询 `import("...").T` 不计入运行时依赖。
  */
 const WEB_SERVER_RUNTIME_ALLOWLIST: Record<string, readonly string[]> = {
+	// P3 搬家后：以下文件引到的运行时模块改住在 server/core/runtime。
+	"web/src/bash-danger.tsx": ["server/core/runtime/approval-default-rules.ts"],
+	"web/src/bg-task-notification.ts": ["server/core/runtime/protocol-background.ts"],
+	"web/src/components/BgTasksModal.tsx": ["server/core/runtime/protocol-background.ts"],
+	"web/src/components/EnginePicker.tsx": ["server/core/runtime/engine-catalog.ts"],
+	"web/src/components/ImportConversationsModal.tsx": [
+		"server/core/runtime/engine-catalog.ts",
+		"server/conversation-import/types.ts",
+	],
+	"web/src/components/SlashHelpModal.tsx": ["server/core/runtime/engine-catalog.ts"],
+	"web/src/components/settings/ModelsTab.tsx": ["server/core/runtime/engine-catalog.ts"],
+	"web/src/components/settings/ToolBridgeSettings.tsx": ["server/core/runtime/tool-catalog.ts"],
+	"web/src/features/sidebar/components/HandoffMenu.tsx": [
+		"server/core/runtime/engine-catalog.ts",
+		"server/universal/handoff.ts",
+	],
+	"web/src/features/sidebar/components/ProjectsSection.tsx": ["server/core/runtime/engine-catalog.ts"],
+	"web/src/features/sidebar/project-tree.ts": ["server/core/runtime/conversation-rows.ts"],
+	"web/src/search-folded.ts": ["server/core/runtime/tool-args-text.ts"],
+	"web/src/state/chat/navigation-ops/ops.ts": ["server/core/runtime/scope.ts"],
+	"web/src/thinking-levels.ts": ["server/core/runtime/thinking-levels.ts"],
+	"web/src/tool-args.ts": ["server/core/runtime/tool-args-text.ts"],
 	"web/src/app/use-chat-attachments.ts": ["server/text-quote.ts"],
 	"web/src/browser-tab-reference.ts": ["server/text-quote.ts"],
 	"web/src/components/BarItem.tsx": ["server/tool-manager.ts"],
@@ -50,7 +72,7 @@ const WEB_SERVER_RUNTIME_ALLOWLIST: Record<string, readonly string[]> = {
 	"web/src/features/messages/use-message-edit.ts": ["server/text-quote.ts"],
 	"web/src/group-attention.ts": ["server/device-center/delivery-subject.ts"],
 	"web/src/group-desktop.ts": ["server/device-center/device-label.ts"],
-	"web/src/optimistic-queue.ts": ["server/text-quote.ts"],
+	"web/src/optimistic-queue.ts": ["server/text-quote.ts", "server/core/runtime/queue-utils.ts"],
 	"web/src/preset-plugins.ts": ["server/preset-plugin-dependencies.ts"],
 	"web/src/protocol-version.ts": ["server/protocol-version.ts"],
 	"web/src/question-attachments.ts": ["server/text-quote.ts"],

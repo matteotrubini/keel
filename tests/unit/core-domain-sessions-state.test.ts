@@ -2,10 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ClientRuntime, type ClientFrames } from "../../packages/keel/src/app/client-runtime.js";
-import { ComposerDraftsStore } from "../../packages/keel/src/composer-drafts.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
+import { ClientRuntime, type ClientFrames } from "../../server/core/runtime/app/client-runtime.js";
+import { ComposerDraftsStore } from "../../server/core/runtime/composer-drafts.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
 
 function fakeTransport(): { sent: ServerMessage[]; port: TransportPort } {
 	const sent: ServerMessage[] = [];

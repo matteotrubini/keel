@@ -1,32 +1,39 @@
 /**
- * 后台任务的**启动目标解析**（单源）：一行命令 → 用哪个 shell、带什么 argv。
+ * 后台任务 / 工具执行的**启动目标解析**（单源）：一行命令 → 用哪个 shell、带什么 argv。
  *
- * 改造自 `pi-background-tasks` v2.6.10（ISC）的 `src/core/shell-policy.ts`，收敛到 keel 既有口径：
- * Windows 优先真 Git Bash（模型写的 `&&` / POSIX 路径 / 管道才不会被 cmd.exe 认错），POSIX 用 bash/sh。
- * 这段原来住在 `server/job-runner.ts`，换芯时上移到这里 —— `job-runner` 反过来 import，避免两份实现。
+ * Windows 上 bash 的候选顺序与安装全部来自 `server/windows-bash.ts`；本模块只决定
+ * 「命令怎么交给它」。`pickJobShell()` 保留 `ComSpec` 兜底（后台任务宁可降级也要跑），
+ * 而 `resolveToolShell()` 给工具执行用**不降级**语义：没有 bash 返回 null，调用方报错而不是拿 cmd 硬跑。
  */
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { resolveWindowsBash } from "../windows-bash.js";
 
 const BASH_LIKE_SHELL = /(?:^|[\\/])(?:bash|sh|zsh|dash)(?:\.exe)?$/i;
 
-/** Windows 下优先真 Git Bash：模型写的 `&&` / POSIX 路径 / 管道才不会被 cmd.exe 认错。 */
+/** 唯一非 bash 兜底（只给后台任务）：POSIX 恒有 shell，Windows 才是 cmd.exe。 */
+function fallbackShell(): string {
+	return process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : existsSync("/bin/sh") ? "/bin/sh" : "sh";
+}
+
+/** 可用的 bash；没有返回 null。工具执行拿 null 即 fail-closed（不回落 cmd.exe）。 */
+export function pickBashShell(): string | null {
+	if (process.platform !== "win32") return existsSync("/bin/bash") ? "/bin/bash" : fallbackShell();
+	return resolveWindowsBash();
+}
+
+/** 后台任务的启动 shell：bash 优先，实在没有才退回 ComSpec（不让任务直接跑不起来）。 */
 export function pickJobShell(): string {
-	if (process.platform !== "win32") return existsSync("/bin/bash") ? "/bin/bash" : "sh";
-	const candidates = [
-		process.env.KEEL_SHELL,
-		process.env.EXEPATH && join(process.env.EXEPATH, "usr", "bin", "bash.exe"),
-		"C:\\Program Files\\Git\\bin\\bash.exe",
-		"C:\\Program Files (x86)\\Git\\bin\\bash.exe",
-	];
-	for (const candidate of candidates) {
-		if (candidate && BASH_LIKE_SHELL.test(candidate) && existsSync(candidate)) return candidate;
-	}
-	return process.env.ComSpec ?? "cmd.exe";
+	return pickBashShell() ?? fallbackShell();
 }
 
 /** 整行命令 → spawn 目标。bash 类 shell 用 `-c`；cmd.exe 用 `/d /s /c`（不经 Node 的 shell:true，引号可预期）。 */
 export function bootCommand(command: string, shell = pickJobShell()): { file: string; args: string[] } {
 	if (process.platform !== "win32" || BASH_LIKE_SHELL.test(shell)) return { file: shell, args: ["-c", command] };
 	return { file: shell, args: ["/d", "/s", "/c", command] };
+}
+
+/** 工具执行（keel 引擎 bash）：没有 bash 就**不给**启动目标，让模型看到明确错误。 */
+export function resolveToolShell(command: string): { file: string; args: string[] } | null {
+	const shell = pickBashShell();
+	return shell ? bootCommand(command, shell) : null;
 }

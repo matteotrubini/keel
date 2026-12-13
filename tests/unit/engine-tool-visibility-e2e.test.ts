@@ -15,11 +15,11 @@ import type { ServerMessage } from "../../server/protocol.js";
 import { createCoreStateStore } from "../../server/core-state-adapter.js";
 
 const openTurnSessionMock = vi.fn();
-vi.mock("../../packages/keel/src/adapters/sdk/session-opener.js", () => ({
+vi.mock("../../server/core/runtime/adapters/sdk/session-opener.js", () => ({
 	openTurnSession: (...args: unknown[]) => openTurnSessionMock(...args),
 }));
 
-const { CoreEngine } = await import("../../packages/keel/src/app/core-engine.js");
+const { CoreEngine } = await import("../../server/core/runtime/app/core-engine.js");
 
 function makePluginTool(name: string, calls: Array<{ args: Record<string, unknown> }>) {
 	return {
@@ -175,7 +175,7 @@ describe("多引擎设置工具可见性端到端测试 (pi / claude / codex / d
 		engine.pluginToolsProvider = () => [makePluginTool("demo_plugin_tool", pluginCalls)];
 
 		const sent: ServerMessage[] = [];
-		const ds = await engine.attach("c-pi", (m) => sent.push(m));
+		const ds = await engine.attach("c-pi", (m) => void sent.push(m));
 		await ds.newChat();
 		// 确保初始门控下 patch 与 demo_plugin_tool 都不可见
 		expect(activeSet.has("patch")).toBe(false);

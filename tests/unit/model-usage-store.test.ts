@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { StorageBlockedError, resetStorageIntegrityForTests } from "../../packages/keel/src/versioned-doc.js";
+import { StorageBlockedError, resetStorageIntegrityForTests } from "../../server/core/runtime/versioned-doc.js";
 import { modelUsageDocPath, modelUsageStore, normalizeModelUsageCounts } from "../../server/model-usage-store.js";
 
 const dirs: string[] = [];

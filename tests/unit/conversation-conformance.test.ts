@@ -4,8 +4,8 @@ import {
 	createCodexAdapter,
 	createMemoryFiles,
 	type ConversationRecord,
-} from "../../packages/conversation/src/index.js";
-import { runAdapterConformance } from "../../packages/conversation/src/testing/conformance.js";
+} from "../../server/core/conversation/index.js";
+import { runAdapterConformance } from "../../server/core/conversation/testing/conformance.js";
 
 function record(): ConversationRecord {
 	return {

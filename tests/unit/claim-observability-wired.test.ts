@@ -24,7 +24,7 @@ function stripComments(text: string): string {
 	return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
 }
 
-/** 生产源码（server/ 与 packages/keel/src/），不含单测：禁把「只有测试在调」当接线。 */
+/** 生产源码（server/ 与 server/core/runtime/），不含单测：禁把「只有测试在调」当接线。 */
 function productionSources(): string[] {
 	const out: string[] = [];
 	const walk = (dir: string) => {
@@ -39,7 +39,7 @@ function productionSources(): string[] {
 		}
 	};
 	walk(join(ROOT, "server"));
-	walk(join(ROOT, "packages/keel/src"));
+	walk(join(ROOT, "server/core/runtime"));
 	return out;
 }
 
@@ -55,7 +55,7 @@ function callersOf(fn: string, defineFile: string): string[] {
 describe("并行认领的读侧接线（防「只写不读」复发）", () => {
 	it("matchClaims / extractTouches 都有生产调用点", () => {
 		expect(callersOf("matchClaims", join("server", "claim-store.ts"))).not.toEqual([]);
-		expect(callersOf("extractTouches", join("packages/keel/src/conversation-touches.ts"))).not.toEqual([]);
+		expect(callersOf("extractTouches", join("server/core/runtime/conversation-touches.ts"))).not.toEqual([]);
 	});
 
 	it("宿主把认领简报接进 claimReminder 端口（同一份 ClaimStore）", () => {
@@ -78,21 +78,21 @@ describe("并行认领的读侧接线（防「只写不读」复发）", () => {
 	});
 
 	it("内核把端口转成每轮提醒（engine-sessions → registry → 适配器扩展）", () => {
-		const sessions = stripComments(read("packages/keel/src/app/engine-sessions.ts"));
+		const sessions = stripComments(read("server/core/runtime/app/engine-sessions.ts"));
 		expect(sessions).toContain("hostTools?.claimReminder");
 		expect(sessions).toContain("requestReminderFor");
 
-		const registry = stripComments(read("packages/keel/src/app/session-registry.ts"));
+		const registry = stripComments(read("server/core/runtime/app/session-registry.ts"));
 		expect(registry).toContain("requestReminderFor?(conversation");
 		expect(registry).toContain("{ requestReminder }");
 
-		const opener = stripComments(read("packages/keel/src/adapters/sdk/session-opener.ts"));
+		const opener = stripComments(read("server/core/runtime/adapters/sdk/session-opener.ts"));
 		expect(opener).toContain("createRequestReminderExtension");
 		expect(opener).toContain("opts.requestReminder");
 	});
 
 	it("端口契约只有一处声明（HostToolPorts.claimReminder 返回每轮提醒）", () => {
-		const contract = stripComments(read("packages/keel/src/contracts/host-tools.ts"));
+		const contract = stripComments(read("server/core/runtime/contracts/host-tools.ts"));
 		expect(contract).toContain("claimReminder?(ctx: HostToolMountContext & { title: string }): HostRequestReminder");
 	});
 
@@ -102,7 +102,7 @@ describe("并行认领的读侧接线（防「只写不读」复发）", () => {
 		expect(tool).toContain("CLAIM_FILES_PROMPT_GUIDELINES");
 
 		// 写盘工具真实创建处只有 `adapters/tools/guarded.ts`：`edit` / `write` 都必须过这一层。
-		const guarded = stripComments(read("packages/keel/src/adapters/tools/guarded.ts"));
+		const guarded = stripComments(read("server/core/runtime/adapters/tools/guarded.ts"));
 		expect(guarded).toContain("PARALLEL_CLAIM_EDIT_GUIDELINE");
 		expect(guarded).toContain("withClaimGuidance(\n\t\tcreateWriteToolDefinition");
 		expect(guarded).toContain("withClaimGuidance(\n\t\tcreateEditToolDefinition");
@@ -123,10 +123,10 @@ describe("接线断言的前置条件", () => {
 		expect(productionSources().length).toBeGreaterThan(200);
 		for (const rel of [
 			"server/index.ts",
-			"packages/keel/src/app/engine-sessions.ts",
-			"packages/keel/src/app/session-registry.ts",
-			"packages/keel/src/adapters/sdk/session-opener.ts",
-			"packages/keel/src/contracts/host-tools.ts",
+			"server/core/runtime/app/engine-sessions.ts",
+			"server/core/runtime/app/session-registry.ts",
+			"server/core/runtime/adapters/sdk/session-opener.ts",
+			"server/core/runtime/contracts/host-tools.ts",
 		]) {
 			expect(statSync(join(ROOT, rel)).isFile()).toBe(true);
 		}

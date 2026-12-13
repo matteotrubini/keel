@@ -370,4 +370,87 @@ describe("通用底座 Marker 注入与内置 MCP Bridge", () => {
 
 		session.dispose();
 	});
+
+	it("7. 支持进程内 ToolSource 的引擎拿到同一份宿主工具清单（且不再走内部 MCP）", async () => {
+		let capturedTools: string[] | null = null;
+		let capturedEndpoint: InternalMcpEndpoint | null = null;
+		const seenTransportCalls: Array<string[] | null> = [];
+		/** 回合进行中（`sendPrompt` 里）看到的那一份：回合结束会被撤下，事后看不到。 */
+		const toolsDuringTurn: Array<string[] | null> = [];
+
+		class InProcessMockDriver extends MockAgentDriver {
+			override readonly capabilities = {
+				supportsModelSwitch: true,
+				supportsThinkingLevels: true,
+				inProcessTools: true as const,
+				mcpTransport: "none" as const,
+			};
+			override setInternalMcp(endpoint: InternalMcpEndpoint | null): void {
+				capturedEndpoint = endpoint;
+			}
+			override setInternalTools(tools: readonly { name: string }[] | null): void {
+				seenTransportCalls.push(tools ? tools.map((t) => t.name) : null);
+				capturedTools = tools ? tools.map((t) => t.name) : null;
+			}
+			override async sendPrompt(
+				_prompt: string,
+				_attachments: undefined,
+				sink: Parameters<MockAgentDriver["sendPrompt"]>[2],
+			): Promise<void> {
+				toolsDuringTurn.push(capturedTools);
+				sink.onTextDelta("done");
+				sink.onTurnComplete();
+			}
+		}
+
+		const stateStore = new ClientStateStore(join(tempDir, "client-state.json"));
+		const driver = new InProcessMockDriver(tempDir);
+		const session = new UniversalSession({
+			clientId: "in-process-tools-test",
+			cwd: tempDir,
+			dataDir: tempDir,
+			agentDir: tempDir,
+			send: (msg) => outbox.push(msg),
+			store,
+			stateStore,
+			driver,
+			driverFactory: () => new InProcessMockDriver(tempDir),
+			engine: "keel",
+			internalMcpUrl: () => "http://127.0.0.1:19999/__pi/internal-mcp",
+			pluginToolsProvider: () => [
+				{
+					name: "custom_plugin_tool",
+					label: "Custom Plugin Tool",
+					description: "Dynamic plugin tool",
+					parameters: { type: "object", properties: {} },
+					execute: async () => ({ content: [{ type: "text", text: "ok" }] }),
+				},
+			],
+			lang: "zh",
+		});
+
+		await session.newChat();
+		// keel 的宿主工具开关就是设置页给 keel 看的那一份全局名单（`disabledAgentTools`）：
+		// 没有 `toolBridgeByEngine.keel` 这种旁路，所以宿主侧与引擎侧不可能各筛一套。
+		await session.setSettings({ disabledAgentTools: ["lsp"] });
+		await session.prompt("检查进程内工具通道");
+
+		// 同一份 `buildInternalMcpTools()`：与 HTTP 通道逐项同名，排表只有一份。
+		expect(toolsDuringTurn[0]).toContain("present_files");
+		expect(toolsDuringTurn[0]).toContain("conversation");
+		expect(toolsDuringTurn[0]).toContain("custom_plugin_tool");
+		expect(toolsDuringTurn[0]).not.toContain("lsp");
+		expect(toolsDuringTurn[0]).not.toContain("bash");
+		// 两条运输方式互斥：进程内收了就不再开 HTTP 端点（否则模型上下文里两份同名工具）。
+		expect(capturedEndpoint).toBeNull();
+		// 回合结束必须撤下，不得把上一轮的清单留成下一轮的默认值。
+		expect(seenTransportCalls[seenTransportCalls.length - 1]).toBeNull();
+
+		// 关桥后是空清单（不是"留旧值"）：`null` 在这个口上就是"这一轮没有宿主工具"。
+		await session.setSettings({ internalMcpEnabled: false });
+		await session.prompt("关桥后再次测试");
+		expect(toolsDuringTurn[toolsDuringTurn.length - 1] ?? []).toEqual([]);
+
+		session.dispose();
+	});
 });

@@ -4256,5 +4256,20 @@
 	"mermaidZoomHint": "Drag to pan · wheel to zoom · Double-click toggles fit / 1:1",
 	"schedulerNewConversation": "New conversation each run",
 	"schedulerNewConversationHint": "Off: reuse the task conversation; create it when missing",
-	"schedulerEngineLabel": "Engine"
+	"schedulerEngineLabel": "Engine",
+	"handoffTo": "Hand off to",
+	"handoffDirect": "Direct handoff",
+	"handoffDetailed": "Brief first, then hand off",
+	"handoffDontAskAgain": "Don't ask again",
+	"handoffBack": "Back",
+	"handoffConfirm": "Hand off to",
+	"handoffBadge": "from {{engine}}",
+	"handoffFromTip": "This conversation continues one from the {{engine}} engine ({{id}}); history was carried as a brief",
+	"exportMarkdown": "Copy as Markdown",
+	"conversationImport.pastePlaceholder": "Paste neutral JSONL (an exported transcript) to import it as a new conversation",
+	"conversationImport.pasteImport": "Import from JSONL",
+	"conversationImport.pasting": "Importing…",
+	"conversationImport.pickFile": "Choose file…",
+	"exportDownload": "Download as Markdown",
+	"conversationImport.overwritten": "overwrote {{count}}"
 }

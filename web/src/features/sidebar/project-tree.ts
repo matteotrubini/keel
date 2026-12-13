@@ -4,7 +4,7 @@ import { nativeCliRowState } from "../../native-cli";
 import { SessionIdentityIndex, sessionIdentityKeys, sessionLookupKeys } from "../../session-identity";
 import type { ConversationSummary, ElsewhereRunning, ProjectSummary, SessionSummary } from "../../types";
 import { isSessionMatchingProject, normalizeSessionPathKey } from "../../use-chat";
-import { conversationRowKind } from "../../../../packages/keel/src/conversation-rows";
+import { conversationRowKind } from "../../../../server/core/runtime/conversation-rows";
 import { SESSION_ROWS_DEFAULT } from "./model";
 
 export type RowConv = ConversationSummary & {

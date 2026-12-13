@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { subscribePluginSessionEvents } from "../../packages/keel/src/app/plugin-engine-hooks.js";
+import { subscribePluginSessionEvents } from "../../server/core/runtime/app/plugin-engine-hooks.js";
 import responseSpeedPlugin from "../../plugins/response-speed/index.mjs";
-import type { PluginRunEvent } from "../../packages/keel/src/contracts/plugin.js";
+import type { PluginRunEvent } from "../../server/core/runtime/contracts/plugin.js";
 
 describe("pi 插件运行事件桥", () => {
 	it("响应速度插件能消费真实 SDK 桥事件并更新底栏", () => {

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { CoreScmCommitMessageSinks } from "../packages/keel/src/app/core-engine.js";
-import type { ScmCommitMessagePort } from "../packages/keel/src/contracts/scm.js";
+import type { CoreScmCommitMessageSinks } from "./core/runtime/app/core-engine.js";
+import type { ScmCommitMessagePort } from "./core/runtime/contracts/scm.js";
 import type { ClientStateStore } from "./client-state.js";
 import { generateScmCommitMessageForCurrent } from "./scm-commitmsg.js";
 

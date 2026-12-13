@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClientRuntime, type ClientRuntimeOptions } from "../../packages/keel/src/app/client-runtime.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { SnapshotBuilders } from "../../packages/keel/src/domains/snapshots/index.js";
+import { ClientRuntime, type ClientRuntimeOptions } from "../../server/core/runtime/app/client-runtime.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { SnapshotProductBuilder } from "../../server/core/runtime/domains/snapshots/index.js";
 import {
 	EVICT_MIN_IDLE_MS,
 	MaxOpenConversationsError,
@@ -10,8 +10,8 @@ import {
 	makeRoomForConversation,
 	rebindSession,
 	type RebindContext,
-} from "../../packages/keel/src/domains/sessions/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/domains/sessions/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 const CWD = "/work/proj-a";
@@ -183,10 +183,7 @@ describe("rebindSession & ClientRuntime.handlers().newChat 接线 (#1067)", () =
 			env: () => ({ settingsVersion: 1, piConfigured: true, piAgentInstalled: false }),
 			clock,
 			transport: { send: (m) => void sent.push(m), isClosed: () => false },
-			builders: {
-				full: () => ({ type: "notice", level: "info", text: "f" }),
-				delta: () => ({ type: "notice", level: "info", text: "d" }),
-			} as unknown as SnapshotBuilders,
+			builders: { product: () => ({}) as never } as unknown as SnapshotProductBuilder,
 		} as ClientRuntimeOptions);
 
 		const c1 = runtime.createConversation({ cwd: CWD, sessionFile: "/s/1.jsonl", createdAt: 100 });

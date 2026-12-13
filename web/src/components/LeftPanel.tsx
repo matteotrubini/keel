@@ -29,6 +29,7 @@ import { ProjectPicker } from "./ProjectPicker.js";
 import { sessionLookupKeys } from "../session-identity";
 import { isPinnedRowVisible, isRowUnread, rowInlineEntries, type LeftPanelProps } from "../features/sidebar/model";
 import { useCollapsedSubagents } from "../features/sidebar/hooks/use-collapsed-state";
+import { HandoffMenu, type HandoffRequest } from "../features/sidebar/components/HandoffMenu";
 
 export { isPinnedRowVisible };
 export type { LeftPanelProps };
@@ -187,6 +188,31 @@ export const LeftPanel = memo(function LeftPanel({
 		projectSessionsPartial,
 	});
 
+	// 交接给其它引擎：右键菜单只负责给锚点，悬浮菜单与确认都在 HandoffMenu 里。
+	const [handoffReq, setHandoffReq] = useState<{
+		conversationId: string;
+		title: string;
+		anchor: { x: number; y: number };
+	} | null>(null);
+	const requestHandoff = useCallback(
+		(conversationId: string, anchor: { x: number; y: number }) => {
+			const title = conversations.find((conv) => conv.id === conversationId)?.title ?? "";
+			setHandoffReq({ conversationId, title, anchor });
+		},
+		[conversations],
+	);
+	const sendHandoff = useCallback(
+		(request: HandoffRequest) => {
+			panelSend({
+				type: "handoff_conversation",
+				id: request.conversationId,
+				engine: request.engine,
+				detailed: request.detailed,
+			});
+		},
+		[panelSend],
+	);
+
 	const finishedSubagentCount = useCallback(
 		(list: Parameters<typeof finishedSubagentCountFor>[0], scopeId?: string) =>
 			finishedSubagentCountFor(list, activeConversationId, scopeId),
@@ -207,6 +233,8 @@ export const LeftPanel = memo(function LeftPanel({
 			setRenameDraft,
 			setRenaming,
 			onUiAction,
+			onHandoff: requestHandoff,
+			sessionEngine: engine,
 		},
 	);
 
@@ -474,6 +502,17 @@ export const LeftPanel = memo(function LeftPanel({
 					{sashAfter.get(key) ?? null}
 				</Fragment>
 			))}
+			{handoffReq ? (
+				<HandoffMenu
+					anchor={handoffReq.anchor}
+					conversationId={handoffReq.conversationId}
+					conversationTitle={handoffReq.title}
+					currentEngine={engine ?? ""}
+					lang={typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "zh"}
+					onSend={sendHandoff}
+					onClose={() => setHandoffReq(null)}
+				/>
+			) : null}
 			<ProjectPicker
 				open={projectPickerOpen}
 				initialTab={projectPickerInitialTab}

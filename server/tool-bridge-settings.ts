@@ -1,8 +1,8 @@
-import { isNativeCliEngineId } from "../packages/keel/src/engine-catalog.js";
-import { defaultDisabledAgentTools, normalizeDisabledAgentTools } from "../packages/keel/src/tool-catalog.js";
-import { normalizeDisabledPluginTools } from "../packages/keel/src/settings-normalize.js";
+import { isNativeCliEngineId } from "./core/runtime/engine-catalog.js";
+import { defaultDisabledAgentTools, normalizeDisabledAgentTools } from "./core/runtime/tool-catalog.js";
+import { normalizeDisabledPluginTools } from "./core/runtime/settings-normalize.js";
 import type { ToolBridgeEngineId, ToolBridgeSettingsPatch, UiToolBridgeConfig } from "./protocol.js";
-import type { ClientSettings } from "../packages/keel/src/settings-schema.js";
+import type { ClientSettings } from "./core/runtime/settings-schema.js";
 
 export const TOOL_BRIDGE_ENGINES: readonly ToolBridgeEngineId[] = [
 	"claude",

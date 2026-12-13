@@ -6,10 +6,7 @@ import type { SchedulerStore } from "./scheduler-tasks.js";
 import type { ConversationReadHost } from "./conversation-read-tool.js";
 import type { ClaimFilesHost } from "./claim-files-tool.js";
 import type { ClaimStore } from "./claim-store.js";
-import type { CompactContextHost, PendingCompaction } from "./compact-context-tool.js";
-import { queuedCompaction } from "./conversation-delivery.js";
 import type { SkillToolHost } from "./skill-tool.js";
-import type { AgentMessage } from "./serialize.js";
 import { MAX_TRANSCRIPT_SCAN_BYTES, piSessionsRoot } from "./session-search.js";
 import { projectSessionText } from "./session-projection.js";
 
@@ -184,64 +181,6 @@ export function createClaimToolHost(ctx: {
 			return { convId: t?.id ?? ctx.getActiveId(), title: t?.title ?? "" };
 		},
 		store: () => ctx.getClaimStore(),
-	};
-}
-
-export function createCompactContextHost(ctx: {
-	resolveTarget: (ownerId?: string) =>
-		| {
-				id: string;
-				compaction?: ReturnType<typeof queuedCompaction> | null;
-				session: { messages: AgentMessage[] };
-		  }
-		| undefined;
-	getActiveId: () => string;
-	ownerId?: string;
-}): CompactContextHost {
-	const target = () => ctx.resolveTarget(ctx.ownerId);
-	return {
-		conversationId: () => target()?.id ?? ctx.getActiveId(),
-		getContextStats: () => {
-			const conv = target();
-			if (!conv) return { messageCount: 0, estimatedTokens: 0 };
-			let messages: AgentMessage[] = [];
-			try {
-				messages = conv.session.messages;
-			} catch {
-				messages = [];
-			}
-			let totalChars = 0;
-			for (const m of messages) {
-				if (m && typeof m === "object" && "content" in m) {
-					const content = (m as { content?: unknown }).content;
-					if (Array.isArray(content)) {
-						for (const c of content) {
-							if (
-								c &&
-								typeof c === "object" &&
-								"type" in c &&
-								(c as { type: unknown }).type === "text" &&
-								typeof (c as { text?: unknown }).text === "string"
-							) {
-								totalChars += (c as { text: string }).text.length;
-							}
-						}
-					} else if (typeof content === "string") {
-						totalChars += content.length;
-					}
-				}
-			}
-			return {
-				messageCount: messages.length,
-				estimatedTokens: Math.ceil(totalChars / 4),
-			};
-		},
-		scheduleCompaction: (pending: PendingCompaction) => {
-			const conv = target();
-			// 门立刻关上：从这里到 compaction_end 之间一律不许投递
-			// （这段窗口里 SDK 的 isCompacting 还是 false，只有这道门挡得住）。
-			if (conv) conv.compaction = queuedCompaction(pending);
-		},
 	};
 }
 

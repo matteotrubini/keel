@@ -2,9 +2,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
-import { deleteProjectSessions, deleteSession } from "../../packages/keel/src/app/session-delete.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import { deleteProjectSessions, deleteSession } from "../../server/core/runtime/app/session-delete.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
 function seedTranscript(root: string, cwd: string, name: string): string {
 	const dir = join(root, "sessions", "proj");

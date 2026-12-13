@@ -143,3 +143,19 @@ export function envWithNodeOnPath(
 	next.PATH = prepended.replace(/;+$/, "");
 	return next;
 }
+
+/**
+ * 桌面安装包随附的 bash（`extraResources: bin/bash/win32-x64 → resources/bash`）。
+ *
+ * 为什么随包：busybox 兜底原来靠运行期下载，离线 / 企业代理的装机直接没有 bash。
+ * 壳只负责把它**指出来**（`KEEL_BUNDLED_BASH`），候选顺序与自检仍归 `server/windows-bash.ts`。
+ */
+export function bundledBashPath(
+	resourcesPath: string | undefined,
+	platform: NodeJS.Platform,
+	exists: (path: string) => boolean,
+): string | undefined {
+	if (platform !== "win32" || !resourcesPath) return undefined;
+	const candidate = join(resourcesPath, "bash", "bash.exe");
+	return exists(candidate) ? candidate : undefined;
+}

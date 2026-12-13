@@ -5,7 +5,7 @@ import {
 	formatToolArgumentsText,
 	hasToolArguments,
 	hasToolArgumentsText,
-} from "../../packages/keel/src/tool-args-text.js";
+} from "../../server/core/runtime/tool-args-text.js";
 
 /**
  * 「空入参不是内容」的单源守卫（#1136）。
@@ -90,7 +90,7 @@ describe("单源守卫：`{}` 不再有第二个生产者", () => {
 	});
 
 	it("pi 侧 serialize 走同一个生产者", () => {
-		const source = read("packages/keel/src/serialize.ts");
+		const source = read("server/core/runtime/serialize.ts");
 		expect(source).toContain("formatToolArgumentsText(b.arguments");
 	});
 

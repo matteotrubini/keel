@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TurnAgentMessage, TurnEntry } from "../../packages/keel/src/contracts/turns.js";
+import type { TurnAgentMessage, TurnEntry } from "../../server/core/runtime/contracts/turns.js";
 import {
 	discardedScheduleCalls,
 	findTurnBaseEntryId,
@@ -10,7 +10,7 @@ import {
 	messageDeletionTargets,
 	resolveEntry,
 	undeletedContextEntries,
-} from "../../packages/keel/src/domains/turns/entries.js";
+} from "../../server/core/runtime/domains/turns/entries.js";
 
 function message(
 	id: string,

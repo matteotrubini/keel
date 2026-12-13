@@ -129,6 +129,7 @@ import {
 	type KernelSource,
 } from "./kernel-authority.js";
 import {
+	bundledBashPath,
 	describeNodeRuntime,
 	envWithNodeOnPath,
 	globalKernelRoot,
@@ -609,6 +610,7 @@ async function startServerSidecar(): Promise<string> {
 	if (kernelSource === "global-npm" && !systemNode)
 		console.warn("[desktop] kernel: 没在 PATH 里找到 node，暂用 Electron 自带运行时（全局包里的原生模块可能加载失败）");
 	const nodeBinary = systemNode ?? process.execPath;
+	const bundledBash = bundledBashPath(process.resourcesPath, process.platform, existsSync);
 	serverProc = spawn(
 		nodeBinary,
 		[
@@ -626,6 +628,8 @@ async function startServerSidecar(): Promise<string> {
 				KEEL_HOST: "127.0.0.1",
 				KEEL_PORT: String(port),
 				KEEL_DATA_DIR: dataDir,
+				// 安装包随附的 bash（没随附就不设：候选与自检仍归 server/windows-bash.ts）。
+				...(bundledBash ? { KEEL_BUNDLED_BASH: bundledBash } : {}),
 			},
 			stdio: "inherit",
 			windowsHide: true,

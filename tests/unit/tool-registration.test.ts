@@ -47,9 +47,9 @@ it("registers exactly one terminal catalog entry", () => {
 	expect(AGENT_TOOL_CATALOG.filter((t) => t.name.startsWith("terminal")).map((t) => t.name)).toEqual(["terminal"]);
 });
 
-const KEEL_TOOLS_DIR = join(__dirname, "..", "..", "packages", "keel", "src", "adapters", "tools");
+const KEEL_TOOLS_DIR = join(__dirname, "..", "..", "server", "core", "runtime", "adapters", "tools");
 const AGENT_SERVICE_SRC = [
-	readFileSync(join(__dirname, "..", "..", "packages", "keel", "src", "app", "engine-sessions.ts"), "utf8"),
+	readFileSync(join(__dirname, "..", "..", "server", "core", "runtime", "app", "engine-sessions.ts"), "utf8"),
 	...readdirSync(KEEL_TOOLS_DIR)
 		.filter((f) => f.endsWith(".ts"))
 		.map((f) => readFileSync(join(KEEL_TOOLS_DIR, f), "utf8")),
@@ -105,15 +105,15 @@ const FACTORY_TOOLS: Record<string, string[]> = {
  * Bot 执行面、SDK 扩展、按需加载门控。**新增一个工具就要落在这里的某处**，否则就是死工具。
  */
 const MOUNT_POINTS = [
-	"packages/keel/src/app/engine-sessions.ts",
-	"packages/keel/src/app/host-tool-mounts.ts",
-	"packages/keel/src/app/session-tool-mounts.ts",
-	"packages/keel/src/app/communication-host.ts",
-	"packages/keel/src/app/tool-gating.ts",
-	"packages/keel/src/subagents.ts",
+	"server/core/runtime/app/engine-sessions.ts",
+	"server/core/runtime/app/host-tool-mounts.ts",
+	"server/core/runtime/app/session-tool-mounts.ts",
+	"server/core/runtime/app/communication-host.ts",
+	"server/core/runtime/app/tool-gating.ts",
+	"server/core/runtime/subagents.ts",
 	// pi 内置扩展（codemode / tool-search）的挂载点：清单从 pi 自己的 `builtInExtensions` 读，
 	// 会话在 `session-opener.ts` 里装配（#1133）。
-	"packages/keel/src/adapters/sdk/pi-builtin-extensions.ts",
+	"server/core/runtime/adapters/sdk/pi-builtin-extensions.ts",
 	"server/tool-bridge-host.ts",
 	"server/device-center/bot-tool-face.ts",
 	"server/sdk-builtin-extensions.ts",
@@ -140,14 +140,14 @@ const NOT_MOUNTED: Record<string, string> = {
  * 打开一个默认就开着的开关却什么都拿不到（`present_files` / `skill` 就是这样丢了一版）。
  */
 const PI_MOUNT_POINTS = [
-	"packages/keel/src/app/engine-sessions.ts",
-	"packages/keel/src/app/host-tool-mounts.ts",
-	"packages/keel/src/app/session-tool-mounts.ts",
-	"packages/keel/src/app/communication-host.ts",
-	"packages/keel/src/app/tool-gating.ts",
-	"packages/keel/src/subagents.ts",
+	"server/core/runtime/app/engine-sessions.ts",
+	"server/core/runtime/app/host-tool-mounts.ts",
+	"server/core/runtime/app/session-tool-mounts.ts",
+	"server/core/runtime/app/communication-host.ts",
+	"server/core/runtime/app/tool-gating.ts",
+	"server/core/runtime/subagents.ts",
 	// pi 内置扩展的挂载点（内置引擎建会话时装配）。
-	"packages/keel/src/adapters/sdk/pi-builtin-extensions.ts",
+	"server/core/runtime/adapters/sdk/pi-builtin-extensions.ts",
 	// 组合根：`hostTools` 端口（schedule / present_files / skill）的定义在这里构造。
 	"server/index.ts",
 ];

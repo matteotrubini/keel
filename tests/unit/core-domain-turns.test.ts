@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationId } from "../../packages/keel/src/contracts/ids.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { TurnCapableSession, TurnEvents, TurnOutcome } from "../../packages/keel/src/contracts/session.js";
-import { feedSteer, feedTurn } from "../../packages/keel/src/domains/turns/feed.js";
-import { TurnRejectedError, TurnRunner } from "../../packages/keel/src/domains/turns/index.js";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
+import type { ConversationId } from "../../server/core/runtime/contracts/ids.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { TurnCapableSession, TurnEvents, TurnOutcome } from "../../server/core/runtime/contracts/session.js";
+import { feedSteer, feedTurn } from "../../server/core/runtime/domains/turns/feed.js";
+import { TurnRejectedError, TurnRunner } from "../../server/core/runtime/domains/turns/index.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
 import { guardSession, isRetiredSession, promptSession, SessionRetiredError } from "../../server/session-turns.js";
 
-vi.mock("../../packages/keel/src/domains/turns/feed.js", () => ({ feedSteer: vi.fn(), feedTurn: vi.fn() }));
+vi.mock("../../server/core/runtime/domains/turns/feed.js", () => ({ feedSteer: vi.fn(), feedTurn: vi.fn() }));
 
 const feedTurnMock = vi.mocked(feedTurn);
 const feedSteerMock = vi.mocked(feedSteer);
@@ -140,7 +140,7 @@ describe("turn-runner · 正常回合", () => {
 		await expect(runner.start(makeConversation(), makeSession(), "hi")).resolves.toBe("done");
 	});
 
-	it("准备期间 SDK 把输入并入另一轮时不结算别人正在跑的回合", async () => {
+	it("准备期间 SDK 把输入并入另一轮：不结算别人的回合，但把我们置的相位还回去", async () => {
 		const { events, settled } = recordingEvents();
 		const runner = makeRunner(new FakeClock(), events);
 		const conv = makeConversation();
@@ -148,9 +148,11 @@ describe("turn-runner · 正常回合", () => {
 
 		await expect(runner.start(conv, makeSession(), "补充", { deliverAs: "steer" })).resolves.toBe("done");
 
-		expect(conv.phase).toBe("running");
-		expect(runner.isStreaming("c1")).toBe(true);
+		// 这一轮不归我们（不报 settle），但 `beginTurn` 置的相位必须还回去：
+		// 留着就是永久的 running（`whenIdle` 再无出口，此后一切入站只能 steer）。
 		expect(settled).toEqual([]);
+		expect(conv.phase).toBe("idle");
+		expect(runner.isStreaming("c1")).toBe(false);
 	});
 });
 

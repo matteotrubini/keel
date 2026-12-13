@@ -308,7 +308,7 @@ export async function createDefaultPiAiModels(agentDir?: string): Promise<Models
 }
 
 /**
- * 整个 `packages/keel-engine` 中唯一允许直接依赖 `@earendil-works/pi-ai` 的适配层。
+ * 整个 `server/core/runtime-engine` 中唯一允许直接依赖 `@earendil-works/pi-ai` 的适配层。
  */
 export class PiAiTransport implements ModelTransport {
 	private models: Models | null;
@@ -375,6 +375,9 @@ export class PiAiTransport implements ModelTransport {
 		const eventStream = models.streamSimple(model, context, {
 			signal: req.signal,
 			...(reasoning ? { reasoning } : {}),
+			// OpenCode 系 provider 要求 `x-opencode-session` 路由头（pi-ai 只在给了 sessionId 时才补），
+			// 缺了会直接 400 MissingSessionID；pi 自己的会话一直带着，keel 以前没传。
+			...(req.sessionId ? { sessionId: req.sessionId } : {}),
 		});
 
 		const callMeta = new Map<number, { id: string; name: string }>();

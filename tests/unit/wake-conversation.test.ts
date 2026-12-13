@@ -3,8 +3,8 @@ import {
 	getConversationInfo,
 	getConversationInfoBySessionFile,
 	wakeConversation,
-} from "../../packages/keel/src/app/engine-coordination.js";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/app/engine-coordination.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
 
 /**
  * 唤醒投递只认「受理」回执（`deliverNote` → `TurnRunner.deliver()`）：

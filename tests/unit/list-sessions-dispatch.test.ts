@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { handleSessionLifecycleMessage } from "../../server/dispatch-domain-handlers.js";
 import type { DispatchSession } from "../../server/engine-service.js";
 import { isSessionMatchingProject } from "../../web/src/use-chat.js";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { createHostFaces } from "../../packages/keel/src/app/host-faces.js";
-import { resolveWorkspaceSessionDir } from "../../packages/keel/src/remote-workspace.js";
-import { sessionDirOfBase } from "../../packages/keel/src/adapters/sdk/session-persist.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { createHostFaces } from "../../server/core/runtime/app/host-faces.js";
+import { resolveWorkspaceSessionDir } from "../../server/core/runtime/remote-workspace.js";
+import { sessionDirOfBase } from "../../server/core/runtime/adapters/sdk/session-persist.js";
 
 describe("list_sessions dispatch and matching", () => {
 	it("routes list_sessions without path or with current cwd to refreshSessions", () => {

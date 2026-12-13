@@ -23,7 +23,7 @@ const pluginFiles = walkFiles(join(ROOT, "plugins"), (n) => n.endsWith(".mjs") &
 // 服务端扫描两个根：老树 + 已搬进 keel 的叶子（只扫 server/ 会让搬走的模块静默失守）。
 const serverFiles = [
 	...walkFiles(join(ROOT, "server"), (n) => n.endsWith(".ts")),
-	...walkFiles(join(ROOT, "packages", "keel", "src"), (n) => n.endsWith(".ts")),
+	...walkFiles(join(ROOT, "server", "core", "runtime"), (n) => n.endsWith(".ts")),
 ];
 const webFiles = walkFiles(WEB_ROOT, (n) => n.endsWith(".ts") || n.endsWith(".tsx"));
 
@@ -31,7 +31,7 @@ const webFiles = walkFiles(WEB_ROOT, (n) => n.endsWith(".ts") || n.endsWith(".ts
 function legacyId(file: string): string {
 	return relative(ROOT, file)
 		.replaceAll("\\", "/")
-		.replace(/^packages\/keel\/src\//, "server/");
+		.replace(/^server\/core\/runtime\//, "server/");
 }
 
 // 存量手写异步 tmp+rename（fs/promises 形态）。守卫 3 从「同步 API 组合」扩到两种形态时

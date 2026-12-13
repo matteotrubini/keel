@@ -9,12 +9,16 @@ export interface ConversationOrderTarget {
 	sessionFile?: string | null;
 	path?: string;
 	parentId?: string;
+	/** 最近活动时间（引擎输出也会推高它）：只用来「首次落位/兜底」，不能拿来排序。 */
 	modified?: number;
+	/** 用户创作时间（最后一条用户消息 / 带时间的改名）：排序只看它，缺省回落 `modified`。 */
+	editedAt?: number;
 }
 
 interface Position {
 	key: number;
-	modified: number;
+	/** 排序键：用户创作时间（见 `editedAt`）。 */
+	orderedAt: number;
 	promoted: number;
 	sessionId?: string;
 	parent?: Position;
@@ -126,8 +130,8 @@ export class ConversationOrder {
 		const known = [
 			...new Set(candidates.filter((entry) => !sessionId || !entry.sessionId || entry.sessionId === sessionId)),
 		].sort((a, b) => a.key - b.key);
-		const modified = target.modified ?? Date.now();
-		const position: Position = known[0] ?? { key: this.nextKey++, modified, promoted: 0 };
+		const orderedAt = target.editedAt ?? target.modified ?? Date.now();
+		const position: Position = known[0] ?? { key: this.nextKey++, orderedAt, promoted: 0 };
 		if (position.promoted === 0 && this.persistedPromoted.size > 0) {
 			for (const key of aliases) {
 				const saved = this.persistedPromoted.get(key);
@@ -135,9 +139,13 @@ export class ConversationOrder {
 			}
 		}
 		if (sessionId) position.sessionId = sessionId;
-		if (target.modified != null) {
-			if ((!this.initialized.has(scope) && position.promoted === 0) || target.modified > position.modified) {
-				position.modified = target.modified;
+		// **排序键只接受「用户创作时间」**（`editedAt`，老引擎回落 `modified`）：`modified` 在会话摘要里是
+		// 「最近活动」，引擎输出 / 工具结果 / 回合收尾都会把它推高 —— 多个对话同时跑时，按它排序就是
+		// 「谁刚吐了一段谁跳到最上面」，用户来回切换时会看到左栏自己重排。
+		const edited = target.editedAt ?? target.modified;
+		if (edited != null) {
+			if ((!this.initialized.has(scope) && position.promoted === 0) || edited > position.orderedAt) {
+				position.orderedAt = edited;
 			}
 		}
 		for (const duplicate of known.slice(1)) {
@@ -178,7 +186,7 @@ export class ConversationOrder {
 			visited.add(parent);
 			parent.promoted = Math.max(parent.promoted, position.promoted);
 			if (position.promoted > 0) {
-				parent.modified = Math.max(parent.modified, position.modified);
+				parent.orderedAt = Math.max(parent.orderedAt, position.orderedAt);
 			}
 		}
 	}
@@ -198,7 +206,7 @@ export class ConversationOrder {
 		const ranked = entries.map(({ item, target }) => ({ item, position: this.remember(scope, target) }));
 		ranked.sort(
 			(a, b) =>
-				b.position.modified - a.position.modified ||
+				b.position.orderedAt - a.position.orderedAt ||
 				b.position.promoted - a.position.promoted ||
 				a.position.key - b.position.key,
 		);
@@ -218,7 +226,7 @@ export class ConversationOrder {
 			if (this.submittedEvents.size > 512) this.submittedEvents.delete(this.submittedEvents.values().next().value!);
 		}
 		position.promoted = ++this.version;
-		position.modified = Math.max(position.modified, Date.now());
+		position.orderedAt = Math.max(position.orderedAt, Date.now());
 		for (const key of this.aliases(scope, target)) {
 			this.persistedPromoted.delete(key);
 			this.persistedPromoted.set(key, position.promoted);

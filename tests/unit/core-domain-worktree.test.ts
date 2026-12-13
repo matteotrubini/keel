@@ -1,11 +1,11 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { WorkspacePort } from "../../packages/keel/src/contracts/files.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { WorktreePort } from "../../packages/keel/src/contracts/worktree.js";
-import { createWorktreeHandlers, type WorktreeHandlers } from "../../packages/keel/src/domains/worktree/handlers.js";
-import type { ServerMessage, WorktreeInfo } from "../../packages/keel/src/protocol.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { WorkspacePort } from "../../server/core/runtime/contracts/files.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { WorktreePort } from "../../server/core/runtime/contracts/worktree.js";
+import { createWorktreeHandlers, type WorktreeHandlers } from "../../server/core/runtime/domains/worktree/handlers.js";
+import type { ServerMessage, WorktreeInfo } from "../../server/core/runtime/protocol.js";
 
 type Call = [name: string, ...args: unknown[]];
 

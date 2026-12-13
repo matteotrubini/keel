@@ -7,12 +7,12 @@ import {
 	AgentSession,
 	PiAiTransport,
 	PluginHost,
-	createDefaultKeelPlugins,
 	createDefaultPiAiModels,
 	createMcpBridgePlugin,
 	createToolSearchPlugin,
 	textResult,
 } from "../../keel-engine/src/index.js";
+import { testKeelProfile } from "../helpers/keel-test-profile.js";
 import { KeelAgentDriver } from "../../server/keel-engine/index.js";
 import { probeEngine } from "../../server/engine-probe.js";
 
@@ -60,7 +60,7 @@ describe("keel-engine P4: mcp-bridge, tool_search, and KeelAgentDriver host inte
 		};
 
 		let session!: AgentSession;
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: workspace }), [
+		const host = new PluginHost(testKeelProfile({ cwd: workspace }), [
 			{
 				source: "p4-mcp",
 				disable: ["transport-pi-ai"],

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MultiEngineBroker } from "../../server/multi-engine.js";
 import type { DispatchSession, EngineService } from "../../server/engine-service.js";
-import type { EngineId, ServerMessage } from "../../packages/keel/src/protocol.js";
+import type { EngineId, ServerMessage } from "../../server/core/runtime/protocol.js";
 
 function makeMockService(engine: EngineId) {
 	const sinks = new Map<string, (msg: ServerMessage) => void>();

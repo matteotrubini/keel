@@ -84,7 +84,7 @@ export function makeCompactContextTool(host: CompactContextHost, lang?: () => Se
 		name: COMPACT_CONTEXT_TOOL_NAME,
 		label: "Replace conversation history with your own context checkpoint",
 		description:
-			"Replace the folded part of this conversation with a checkpoint you write yourself. No summarization request is made: your `summary` is stored verbatim as the new context, applied once this turn settles.",
+			"Replace the folded part of this conversation with a checkpoint you write yourself. No summarization request is made: your `summary` becomes the context immediately — this turn ends here, and the conversation resumes on its own in the compacted context.",
 		promptSnippet: "replace long history with a checkpoint you write yourself",
 		promptGuidelines: [
 			"Use it when history has grown long or after extensive exploration. Write the checkpoint in the call; the host will not summarize for you.",
@@ -92,8 +92,11 @@ export function makeCompactContextTool(host: CompactContextHost, lang?: () => Se
 			"Needs at least 2 `## ` sections and 300+ characters; unstructured prose is rejected.",
 			"Do not restate the last few turns in detail: recent messages are kept verbatim after your checkpoint, so repeated detail is wasted context.",
 			"Never copy `<context-recovery>` or the `[Context evidence: …]` index into the checkpoint; the host re-issues both from the session on every compaction.",
-			"After calling it, wrap up your turn with a brief note; the compacted context applies from the next turn on.",
+			"The turn ends as soon as this call returns and the host resumes automatically: do not call other tools in the same turn.",
 		],
+		// 压缩要等这一轮收口才安全（`session.compact()` 会 abort 当前轮），
+		// 而 `terminate` 让循环在这批工具结果之后就地结束——「立即压缩」靠的就是它。
+		executionMode: "sequential",
 		parameters: CompactContextParams,
 		execute: async (_id, p) => {
 			const l = getLang();
@@ -154,11 +157,14 @@ export function makeCompactContextTool(host: CompactContextHost, lang?: () => Se
 
 			const successMsg = pick(
 				l,
-				`已登记自主压缩：你的 ${summary.length.toLocaleString()} 字上下文正文将在本轮回复结束后直接生效，不再额外发起摘要请求。\n- 保留近期原文：~${effectiveKeepTokens.toLocaleString()} tokens${focus ? `\n- 审计说明：${focus}` : ""}\n请在结束本轮回复后，在压缩后的上下文中继续后续工作。`,
-				`Self-compaction registered: your ${summary.length.toLocaleString()}-character checkpoint takes effect as soon as this turn settles, with no extra summarization request.\n- Recent messages kept verbatim: ~${effectiveKeepTokens.toLocaleString()} tokens${focus ? `\n- Audit note: ${focus}` : ""}\nWrap up this turn, then continue in the compacted context.`,
+				`已登记自主压缩：你的 ${summary.length.toLocaleString()} 字上下文正文马上生效（本轮到此结束，压缩后自动续接，不另发摘要请求）。\n- 保留近期原文：~${effectiveKeepTokens.toLocaleString()} tokens${focus ? `\n- 审计说明：${focus}` : ""}`,
+				`Self-compaction registered: your ${summary.length.toLocaleString()}-character checkpoint applies now — this turn ends here and the conversation resumes automatically, with no summarization request.\n- Recent messages kept verbatim: ~${effectiveKeepTokens.toLocaleString()} tokens${focus ? `\n- Audit note: ${focus}` : ""}`,
 			);
 
 			return {
+				// 立刻收口：不 terminate 的话，模型会接着往这一轮里塞工具调用（实测干了 7 分钟），
+				// 压缩只能等它自己停下——「调完就压」就变成了「什么时候停什么时候压」。
+				terminate: true,
 				content: [{ type: "text", text: successMsg }],
 				details: {
 					ok: true,

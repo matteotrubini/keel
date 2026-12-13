@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnChild, type SpawnedChild } from "./spawn-child.js";
-import type { PageCallRequest, PageCallResult } from "../packages/keel/src/contracts/page.js";
-import { Scope } from "../packages/keel/src/scope.js";
+import type { PageCallRequest, PageCallResult } from "./core/runtime/contracts/page.js";
+import { Scope } from "./core/runtime/scope.js";
 
 const IDLE_CLOSE_MS = 5 * 60_000;
 const LAUNCH_TIMEOUT_MS = 15_000;

@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { ToolGuardHook } from "../../packages/keel/src/tool-guards.js";
-import { createGuardedBuiltinTools, GUARDED_BUILTIN_NAMES } from "../../packages/keel/src/adapters/tools/guarded.js";
+import type { ToolGuardHook } from "../../server/core/runtime/tool-guards.js";
+import { createGuardedBuiltinTools, GUARDED_BUILTIN_NAMES } from "../../server/core/runtime/adapters/tools/guarded.js";
 
 type Executable = ToolDefinition & { execute: (...args: unknown[]) => Promise<unknown> };
 

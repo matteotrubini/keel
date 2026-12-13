@@ -6,12 +6,12 @@ import { blankNonCode } from "../helpers/code-scan.js";
 import { codeFiles, sourceOf } from "../helpers/guard-roots.js";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-/** 登记键统一回老树口径（`server/...`）：模块搬进 keel 后不换键，存量预算不会因搬家而失真。 */
+/** 登记键统一回老树口径（`server/...`）：模块搬进 kernel 后不换键，存量预算不会因搬家而失真。 */
 const moduleId = (file: string) =>
 	relative(repoRoot, file)
 		.split("\\")
 		.join("/")
-		.replace(/^packages\/keel\/src\//, "server/");
+		.replace(/^server\/core\/runtime\//, "server/");
 const SYNC_ATOMIC_CALL = /\b(writeAtomicSync|writeJsonAtomicSync|readFileSyncRetry)\s*\(/;
 const SYNC_ATOMIC_DECL =
 	/^\s*(export\s+)?(async\s+)?function\s+(writeAtomicSync|writeJsonAtomicSync|readFileSyncRetry)\b/;

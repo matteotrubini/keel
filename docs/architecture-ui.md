@@ -63,9 +63,11 @@ React + Capacitor 手机客户端、Hub 账号隔离推送与设备切换见 [`m
 
 ## 侧栏历史会话加载
 
-项目内会话顺序由 `web/src/conversation-order.ts` 维护页面生命周期内的统一记录，历史行与活动行共用排序。排序键是**真实编辑时间**（`modified`）加用户发送时的提升位（`promote`）：首次加载以服务端最新历史摘要完成初始化，允许它替换预热缓存中的旧时间；初始化完成后仍接受**更新的**编辑时间（后导入 / 多引擎补推的历史会话按真实时间插进去，而不是一律追加到末尾），更旧的时间不会把行往下拽。
+项目内会话顺序由 `web/src/conversation-order.ts` 维护页面生命周期内的统一记录，历史行与活动行共用排序。排序键是**用户创作时间**（`editedAt`）加用户发送时的提升位（`promote`）：首次加载以服务端最新历史摘要完成初始化，允许它替换预热缓存中的旧时间；初始化完成后仍接受**更新的**用户创作时间（后导入 / 多引擎补推的历史会话按真实时间插进去，而不是一律追加到末尾），更旧的时间不会把行往下拽。
 
-**「打开」不是「编辑」**：`ConversationSummary.modified` 只由 `ConversationMeta.lastEditedAt` 出（`beginTurn` / `endTurn` / 带时间的改名），物化时刻不算 —— 点开一条已关闭的会话不会把它顶到最上面。`ConversationMeta.lastActiveAt` 是另一回事（驻留位 / 腾位 / 别处排序的判据），它由 `createdAt` 播种、物化即算活跃，**不能**拿来当修改时间（拿它当就是「打开历史会话 = 刚编辑过」，一打开就置顶）。流式输出、工具调用、子代理创建/结束、后台通知、问卷、错误、常驻标记、打开/切换会话都不带编辑时间。只有用户成功发送消息（含插队、排队与附件消息）才额外把对应会话提升到顶部。
+**排序键与「最近活动」是两个字段，别混用**：`SessionSummary.modified` / `ConversationSummary.modified` 是最近活动时间（引擎每吐一段、每个工具结果都会推高它，行上显示「多久前」用它）；排序只认 `editedAt`（缺省回落 `modified`，照顾还没发这个字段的旧引擎）。拿活动时间排序，后果就是「多个对话同时在跑时，谁刚出了一段就跳到最上面，用户来回切换时左栏自己重排」。`editedAt` 的推导单源是 `server/core/runtime/domains/history/edited-at.ts`（universal 侧）/ `session-list-scan.ts` 的 `lastUserMessageTime`（pi 转录扫描）：**只认用户消息的时刻**，`assistant` / `toolResult` / 系统提示都不算。
+
+**「打开」不是「编辑」，回合收尾也不是**：`ConversationSummary.modified` / `editedAt` 只由 `ConversationMeta.lastEditedAt` 出（`beginTurn` / 带时间的改名），物化时刻与 `endTurn` 都不写 —— 点开一条已关闭的会话、或引擎把这一回合说完，都不能把行顶到最上面（`Conversation.endTurn` 只推进 `lastActiveAt`）。`ConversationMeta.lastActiveAt` 是另一回事（驻留位 / 腾位 / 别处排序的判据），它由 `createdAt` 播种、物化即算活跃，**不能**拿来当修改时间（拿它当就是「打开历史会话 = 刚编辑过」，一打开就置顶）。流式输出、工具调用、子代理创建/结束、后台通知、问卷、错误、常驻标记、打开/切换会话都不带编辑时间。只有用户成功发送消息（含插队、排队与附件消息）才额外把对应会话提升到顶部。
 
 **排序身份也只走 `session-identity.ts`**：`conversation-order` 的别名表由 `sessionIdentityKeys` 映射到历史命名空间（`conv:`→`conversation:`、`sid:`→`session:`、`file:` 不变），不再自己写一份键规则——私有键表在「裸 token 当 path」（universal）与「从规范文件名推导 uuid」上与单源分叉，表现就是同一条会话在运行/历史两种表示下各排一个位置。占位 `sessionId`（引擎先拿对话 id 当 sessionId）不当身份，不落盘。跨端行去重同理只认 `file:`/`sid:`（`conv:` 是持有方内部编号，不同客户端会撞号），路径先归一化再比。
 
@@ -75,11 +77,11 @@ React + Capacitor 手机客户端、Hub 账号隔离推送与设备切换见 [`m
 
 会话 ID、sessionId 与文件路径关联到同一位置，保证活动/历史表示切换、重新打开或过户后保留顺序。子代理保持父子树（含工作树子代理），向子代理直接发送消息时整体提升所属父树。置顶顺序通过 `/api/conversation-order` 持久化到本地 `client-state.json`（`ClientStateStore.getConversationOrder` / `mergeConversationOrder`），页面内存与 `sessionStorage` 仅作辅助缓存；项目排位见「项目（工作区）排序」。排序的写入**只发生在事件里**：`promote` 立刻落盘，渲染期 `remember()` 学到的别名只打脏标记，由 debounce 出口 `persistSessionCacheIfDirty()` 一次性写回（`buildProjectTreeModel` 在 `useMemo` 里跑，读路径带同步 IO 就是「渲染被丢弃也会改状态」）。
 
-**历史列表出口的唯一语义：空帧是权威答案，读不到 ≠ 没有**（`packages/keel/src/domains/history/list.ts`★ · `frame.ts`★ · `app/host-frames.ts`）。`scanHistory` 用 `skipped` 区分「目录没读到」（权限 / 挂载抖动 / 目录被删 / 根解析错）与「真没有历史」：`refreshSessions` 遇到 `skipped` **一个字都不发**（客户端按超时/重试处理），并且调用方不得 `noteSentHistoryFiles([])` —— 那会把已落盘的对话判回 `open`，与历史行同时出现。`skipped` 的消费者只有这两个出口，别在别处再判一次。
+**历史列表出口的唯一语义：空帧是权威答案，读不到 ≠ 没有**（`server/core/runtime/domains/history/list.ts`★ · `frame.ts`★ · `app/host-frames.ts`）。`scanHistory` 用 `skipped` 区分「目录没读到」（权限 / 挂载抖动 / 目录被删 / 根解析错）与「真没有历史」：`refreshSessions` 遇到 `skipped` **一个字都不发**（客户端按超时/重试处理），并且调用方不得 `noteSentHistoryFiles([])` —— 那会把已落盘的对话判回 `open`，与历史行同时出现。`skipped` 的消费者只有这两个出口，别在别处再判一次。
 
 **行归属的输入事实也必须单源**：`conversationRowKind` 的 `hasHistoryRow` 是**「这一帧真发过历史行」**，不是「该有历史行」。pi 侧是 `hasSentHistoryRow`（`session-surface.ts`），universal 侧是 `SentHistoryRows`（`server/universal/history-rows.ts`★，与 `limit` 截断在同一个函数里产出）。拿「该发」当判据就会在分页边界上出现「裁决为 history、历史行却没发」→ 对话在左栏整行消失（回归：`tests/unit/universal-session-list.test.ts`）。
 
-**历史行的标题从转录投影里出，注入内容不是标题**（`packages/keel/src/injected-prompt.ts`★）：`session-list-scan` / `session-parser` 把 `name` 与 `firstMessage` 交给 `cleanTranscriptSessionName` / `cleanTranscriptUserText`。理由是引擎自己会拿「首条用户消息的头部」当会话名（pi-acp 就取前 80 字符），而 turn-prefix 引擎的用户消息被宿主挂了横幅、skill 块与每轮简报 —— 那种名字救不回来（真标题在截断点之后），只能丢掉换成首条人话。识别口径与 `packages/conversation/src/text.ts`、`server/conversation-import/messages.ts` 的横幅清洗是同一条，`tests/unit/injected-prompt.test.ts` 钉着三者不许分叉。
+**历史行的标题从转录投影里出，注入内容不是标题**（`server/core/runtime/injected-prompt.ts`★）：`session-list-scan` / `session-parser` 把 `name` 与 `firstMessage` 交给 `cleanTranscriptSessionName` / `cleanTranscriptUserText`。理由是引擎自己会拿「首条用户消息的头部」当会话名（pi-acp 就取前 80 字符），而 turn-prefix 引擎的用户消息被宿主挂了横幅、skill 块与每轮简报 —— 那种名字救不回来（真标题在截断点之后），只能丢掉换成首条人话。识别口径与 `server/core/conversation/text.ts`、`server/conversation-import/messages.ts` 的横幅清洗是同一条，`tests/unit/injected-prompt.test.ts` 钉着三者不许分叉。
 
 **客户端只决定 `hasHistoryRow` 这一个输入，归属仍只由 `conversationRowKind` 裁定**（`web/src/features/sidebar/project-tree.ts` 的 `ownsOpenRow`）：有 `rowKind` 就听引擎的；旧服务端没有它时，客户端补的事实是「手上到底有没有这条历史行」（`getDiskIndex().has(c)`），**不是**「有没有 `sessionFile`」。两支都必须 fail-open——「宁可多一行，也不让对话凭空消失」；判据也**不许按项目里别的行是否存在 `rowKind` 切换**（那样同一份对话在一个项目里出运行行、在另一个项目里整行消失）。历史帧没到 / 失败 / `skipped` 时仍然要出行（回归：`tests/unit/left-panel-row-kind.test.ts`）。
 
@@ -95,13 +97,13 @@ React + Capacitor 手机客户端、Hub 账号隔离推送与设备切换见 [`m
 
 **在飞请求记账**（`web/src/use-session-list-requests.ts`★）：主键是**项目**（`sessions` 帧不带请求号，一条响应只能按「这个项目有了新答案」结账），不变量只有两条：表里有条目 ⇒ 一定有一颗定时器在走（`send` 失败时不动上一轮的账，否则 `pending` 永久卡住、`显示更多` 永久 disabled）；迟到的答案同样清失败标记。预热帧（`partial`）不是回执，但允许把 20 秒窗口顺延一次（整份扫描在它之后才开始）。断线复位会清掉「已请求」记忆，**请求 effect 必须把 `connectionEpoch` 写进依赖**，否则「清掉记忆」换不来「重新请求」，左栏会停在残缺列表上直到某个 dep 偶然变化（回归：`tests/unit/left-panel-session-loading.test.ts` 的重连用例）。
 
-**一份转录只允许一个持有者（issue #1040）**：`ConversationRegistry`（`packages/keel/src/kernel/conversation/registry.ts`★）的 `sessionFile → 对话 id` 索引是单槽映射，`add()` 遇到「同一份转录已由一条**活着**的对话（`acceptsTurns`）持有」时 fail-closed 抛错，不再静默摘掉旧对话的 `sessionFile` —— 那会留下「一行空壳 + 一行顶着默认标题的副本」，用户看到的就是一条对话裂成几条。要重开的路径先 `bySessionFile()` 复用：`switchSession` 的 `openTarget` 既查复用，又按转录路径记一份**在飞表**（查空 → 读 header 的 await 窗口里，第二个请求等第一个落定再复用）；连接期恢复最近会话同样先查。`bindSessionFile` 仍返回被顶掉的对话 id，`onSessionFile`（会话实体报回转录路径）据此发 warning，而不是无声无息。回归：`tests/unit/core-domain-sessions-open-inflight.test.ts`、`tests/unit/core-kernel-conversation.test.ts`。
+**一份转录只允许一个持有者（issue #1040）**：`ConversationRegistry`（`server/core/runtime/kernel/conversation/registry.ts`★）的 `sessionFile → 对话 id` 索引是单槽映射，`add()` 遇到「同一份转录已由一条**活着**的对话（`acceptsTurns`）持有」时 fail-closed 抛错，不再静默摘掉旧对话的 `sessionFile` —— 那会留下「一行空壳 + 一行顶着默认标题的副本」，用户看到的就是一条对话裂成几条。要重开的路径先 `bySessionFile()` 复用：`switchSession` 的 `openTarget` 既查复用，又按转录路径记一份**在飞表**（查空 → 读 header 的 await 窗口里，第二个请求等第一个落定再复用）；连接期恢复最近会话同样先查。`bindSessionFile` 仍返回被顶掉的对话 id，`onSessionFile`（会话实体报回转录路径）据此发 warning，而不是无声无息。回归：`tests/unit/core-domain-sessions-open-inflight.test.ts`、`tests/unit/core-kernel-conversation.test.ts`。
 
 ## 导航 op 的生命周期（进度条与兜底）
 
 **「新建对话 / 切工作区 / 切会话」是同一个东西：一个导航 op**，它的生命周期只有一个所有者：`web/src/state/chat/navigation-ops/`（`catalog.ts` 声明判据，`ops.ts` 跑状态机）。`web/src/state/chat/actions/send.ts` 只负责 `ops.start()`，`web/src/state/chat/connection.ts` 只在帧入口调 `ops.noteFrame()`——组件与 hook 都不再决定「算不算完成」。
 
-四条不变量由结构保证，不靠调用方记得写（原语见 `packages/keel/src/scope.ts`，语义借 cordis 的「注册即 effect，卸载自动回滚」）：
+四条不变量由结构保证，不靠调用方记得写（原语见 `server/core/runtime/scope.ts`，语义借 cordis 的「注册即 effect，卸载自动回滚」）：
 
 1. **唯一终态**：落地 / 服务端 `done`·`error` / 失败 notice / 断连 / 超时 / 被新 op 顶掉，六条路都只走同一个 `settle()`；它幂等，清理动作（定时器、帧监听、动画 interval）只有一份实现（dispose op 的子 scope）。
 2. **必然终态**：deadline 是 scope 里的定时器（effect），到点一定收尾成 `timeout`。以前这是「20 秒静默清除」——同一个出口，只是 reason 不同；把 timeout 做成可重试的可见终态是下一步（UI）的事。
@@ -117,7 +119,7 @@ React + Capacitor 手机客户端、Hub 账号隔离推送与设备切换见 [`m
 - **连接层**（`connection.ts`）只管连接本身：socket 生命周期、心跳看门狗、重连退避、`hello`、以及「这一帧是不是当前对话的流」的过滤；帧处理**只剩一个入口** `dispatchFrame(frameCtx, msg)`。
 - **帧路由**（`web/src/state/chat/frames/`）：`index.ts` 把 6 张域表合成一张（会话 / 列表与文件 / 模型与供应商 / 交互 / 插件与集成 / 终端与外壳），`types.ts` 定义 `FrameContext`（连接层持有的全部可变状态与发送面）与 `FrameHandlerMap`（`ServerMessage["type"]` 的映射类型，键拼错或漏类型过不了 `npm run typecheck`）。
 
-**新增一种服务端帧 = 在对应域文件里加一个键**，不再动连接层。域文件只做翻译（帧 → `dispatch` / 服务回调），不长业务判断；需要仲裁的地方走 `packages/keel/src/scope.ts` 的 `bail` 有序链（导航 op 就是这么做的）。连接期的闭包状态（`syncActiveId` / `lastReactActiveId` / 握手延迟）通过 `FrameContext` 的读写方法暴露，域文件拿到的永远是「这一条连接」的事实。
+**新增一种服务端帧 = 在对应域文件里加一个键**，不再动连接层。域文件只做翻译（帧 → `dispatch` / 服务回调），不长业务判断；需要仲裁的地方走 `server/core/runtime/scope.ts` 的 `bail` 有序链（导航 op 就是这么做的）。连接期的闭包状态（`syncActiveId` / `lastReactActiveId` / 握手延迟）通过 `FrameContext` 的读写方法暴露，域文件拿到的永远是「这一条连接」的事实。
 
 搬迁是**逐行等价**的：case body 原样搬入，`break`（包括守卫里的 `case` 内 break）改为 `return`——一帧的处理函数本身就是边界。回归：`tests/unit/frame-router.test.ts`（每域代表帧都能被认领、`notice` 仍落到通知栈、未登记帧返回 `false`、接管数 119 的棘轮、`connection.ts` 里不许再出现 `switch (msg.type)` 且行数 < 320）。
 
@@ -148,7 +150,7 @@ React + Capacitor 手机客户端、Hub 账号隔离推送与设备切换见 [`m
 
 「运行中对话」（`conversations`）和「历史会话」（`sessions`）是两个通道，但常常指向同一批会话，左栏必须把它们认成同一条，否则同一条会话会渲染成两行。分工：**行归属由引擎裁定、身份由客户端归一**。
 
-- 行归属：`ConversationSummary.rowKind`（`packages/keel/src/conversation-rows.ts`★ 单源）—— `open` = 对话自占一行（运行中 / 等回答 / 一次性子代理 / 固定 / 临时草稿 / 原生 CLI / 未落盘），`history` = 已由历史行代表。**`parentId` 不参与判定**：它是树边（缩进 / 家谱），不是身份；`persist: true` 派发出来的派生对话也是“有父对话”的，但它有转录、要回历史（#1135）。三个引擎（pi `agent-service`、claude/codex `universal`、`dsh`）都在推送前算好；客户端只读 `rowKind !== "history"`，**不再自己按 `sessionFile` / `pinned` / 磁盘索引猜**。`hasHistoryRow` 未声明时默认 `open`（宁可多一行也不让对话凭空消失）。
+- 行归属：`ConversationSummary.rowKind`（`server/core/runtime/conversation-rows.ts`★ 单源）—— `open` = 对话自占一行（运行中 / 等回答 / 一次性子代理 / 固定 / 临时草稿 / 原生 CLI / 未落盘），`history` = 已由历史行代表。**`parentId` 不参与判定**：它是树边（缩进 / 家谱），不是身份；`persist: true` 派发出来的派生对话也是“有父对话”的，但它有转录、要回历史（#1135）。三个引擎（pi `agent-service`、claude/codex `universal`、`dsh`）都在推送前算好；客户端只读 `rowKind !== "history"`，**不再自己按 `sessionFile` / `pinned` / 磁盘索引猜**。`hasHistoryRow` 未声明时默认 `open`（宁可多一行也不让对话凭空消失）。
 - 身份：`web/src/session-identity.ts` 的强键（对话 id / sessionId 或规范文件名推导的 uuid / 会话文件路径）；裸 token 的 path 视为会话 id（universal 底座就是这种形态），所以引擎即使漏发 `sessionId` 也不会重复。弱键 `fn:`（裸文件名）只用于关联状态点、未读与停止按钮，不能参与去重（不同目录可能同名）。
 - 引擎侧的 `conversations` 摘要必须带 `sessionId`（= 会话 id）与 `modified`，否则客户端既认不出身份、也显示不出时间、排序也不对。
 
@@ -259,7 +261,7 @@ pi 的 `schedule` 创建任务时单独持久化创建来源（稳定 SDK 会话
 
 ## 随手问独立小窗
 
-**事实源**：`web/src/components/QuickAskPopover.tsx`、`QuickAskAttachments.tsx`、`web/src/use-draggable-popover.ts`、`web/src/quick-ask.ts`、`web/src/quick-ask-context.ts`、`server/quick-ask.ts`、`server/quick-ask-context.ts`、`server/model-session.ts`；设置 UI 为 `web/src/components/QuickAskSettings.tsx`，独立设置单源为 `packages/keel/src/quick-ask-settings.ts`。
+**事实源**：`web/src/components/QuickAskPopover.tsx`、`QuickAskAttachments.tsx`、`web/src/use-draggable-popover.ts`、`web/src/quick-ask.ts`、`web/src/quick-ask-context.ts`、`server/quick-ask.ts`、`server/quick-ask-context.ts`、`server/model-session.ts`；设置 UI 为 `web/src/components/QuickAskSettings.tsx`，独立设置单源为 `server/core/runtime/quick-ask-settings.ts`。
 
 - 右下角常驻入口支持鼠标 / 触屏拖动，轻点或按 Enter / Space 打开默认位于右下角的轻量浮窗；拖动松手不会误触打开，窗口缩放后入口保持在视口内。在消息正文选中文字后的「解释 / 翻译」入口也打开同一小窗。标题栏空白、图标与标题支持鼠标 / 触屏拖动，按钮和语言选择器保留原有操作；拖动时收起更多菜单，入口与浮窗各自保存位置到当前页面内存，收起再打开及新话题沿用位置，刷新恢复默认。指针捕获保证移出标题栏后继续拖动；窗口缩放、浮窗内容展开或流式增高时重新约束位置，保持浮窗在视口内。采用「一句即懂」紧凑布局：宽度上限 320px，高度随内容变化，标题与选文合为一行；回答与小窗历史始终直接渲染完整 Markdown，长内容在回答区内滚动，不截断预览，也不提供「展开 / 收起回答」步骤。选文点击后展开，追问框按需出现；空白新话题自动显示输入框，手动追问保持输入框可用。标题栏直接显示「新话题」加号，一次点击清空当前问答并取消生成；完整回答复制、当前模型信息与独立对话说明收进「更多操作」浮层；菜单复用 `useFloatingPanel`，支持视口边界定位、点击外部与 Esc 关闭。完整回答阅读区最高 290px，流式、停止或错误时保留可直接阅读的正文，停止与重试均可直接操作。正文保持 14px 并使用主题令牌，窄屏不放大为全宽卡片。小窗无背景遮罩，点击或滚动主对话不会关闭，也不改变主对话草稿、消息和阅读位置；Esc 或关闭按钮收起。
 - 普通提问在小窗内连续追问，提供代码示例和一句话总结快捷追问；历史仅保留于当前页面内存。真实模型文本增量按动画帧合并渲染 Markdown；停止或失败保留已收到的文本，重试从当前问题重新生成。仅当用户停留在问答区底部时跟随新内容，上翻阅读不被拉回。收起后保留历史、草稿和阅读位置且请求可继续；完成后入口显示提示点。页面刷新清空。「新话题」清空历史并取消正在生成的请求；点击「解释」同样开启新话题，避免前次问答影响解释。
@@ -269,7 +271,7 @@ pi 的 `schedule` 创建任务时单独持久化创建来源（稳定 SDK 会话
 - `POST /api/quick-ask/context` 接收 `{source, scope?, clientId?}`：源可为文件、目录、显式会话，或 `{kind:"upload", name, data:base64, mimeType?}` 上传。返回 `{attachment}` 文本 / 图片快照；仅提取用户和助手正文，不包含 system、工具、预设或主会话提示词，读取不切换会话。会话默认最近 10 条，可选完整对话；目录默认清单，可选清单与文本，限制深度 2、100 项并跳过 symlink。源 ID 按规范来源稳定生成，重复引用去重；上传按名称与内容生成 ID。上下文读取支持取消和 15 秒超时；远程 SSH 工作区当前返回明确的不支持错误。
 - `POST /api/quick-ask` 接收小窗自己的 `messages: [{role: "user" | "assistant", content: string, attachments?: QuickAskAttachment[]}]` 与可选 `fallbackModel: "provider/id"`。附件仅允许挂在用户轮次；首次使用或内容改变时发送快照，未变化的追问引用不重复消耗预算。旧轮次快照保持不变，移除待引用标签不重写旧轮次。每个话题最多 8 项附件，单文本 32,768 字符、含来源边界的总文本 65,536 字符；单文件 / 图片 2 MiB、图片合计 6 MiB。文件编码和图片魔数统一在服务端校验，未知二进制、图片不受模型支持或超限均明确报错。
 - 这是主会话附件 path-only 规则的局部例外：随手问不创建 AgentSession、没有文件读取工具，因此仅对用户明确添加的引用读取有限快照，并作为对应用户消息中的不可信参考文本 / 图片块交给独立 ModelRuntime；绝不提升成 system，也不会自动扫描或附加当前主对话；唯一的例外是用户显式打开的「当前对话」开关：它同样只把快照放进对应用户消息，快照刷新失败时就地提示、问题照常发送。
-- `/api/quick-ask` 默认返回 `{text, model}`；客户端以 `Accept: application/x-ndjson` 请求真实流式输出，事件单源为 `packages/keel/src/protocol.ts` 的 `QuickAskStreamEvent`：`start` 提供模型，`delta` 追加文本，`done` 提供权威最终文本，`error` 终止流并报告错误。响应带 `no-transform` 与 `X-Accel-Buffering: no`，防止压缩或代理缓存增量。客户端使用增量 UTF-8 解码，缺少终止事件视为失败；中途错误保留先前片段。服务端仅从独立设置读取系统提示词和模型参数，直接调用 ModelRuntime 的流式接口，不创建 AgentSession，不隐式读取主对话历史、预设、项目提示词或工具。因为绕过了宿主会话，`sessionId` 必须自带（`server/model-session.ts` 的 `modelSessionId()`：同一话题传首条用户消息作种子，跨轮保持同一路由与缓存；一次性调用不传种子），否则 opencode / opencode-go 网关缺 `x-opencode-session` 头会直接 400 `MissingSessionID`。客户端取消与超时均中止请求，包括已经发送响应头后的超时；被取消的旧响应不能写回新话题。
+- `/api/quick-ask` 默认返回 `{text, model}`；客户端以 `Accept: application/x-ndjson` 请求真实流式输出，事件单源为 `server/core/runtime/protocol.ts` 的 `QuickAskStreamEvent`：`start` 提供模型，`delta` 追加文本，`done` 提供权威最终文本，`error` 终止流并报告错误。响应带 `no-transform` 与 `X-Accel-Buffering: no`，防止压缩或代理缓存增量。客户端使用增量 UTF-8 解码，缺少终止事件视为失败；中途错误保留先前片段。服务端仅从独立设置读取系统提示词和模型参数，直接调用 ModelRuntime 的流式接口，不创建 AgentSession，不隐式读取主对话历史、预设、项目提示词或工具。因为绕过了宿主会话，`sessionId` 必须自带（`server/model-session.ts` 的 `modelSessionId()`：同一话题传首条用户消息作种子，跨轮保持同一路由与缓存；一次性调用不传种子），否则 opencode / opencode-go 网关缺 `x-opencode-session` 头会直接 400 `MissingSessionID`。客户端取消与超时均中止请求，包括已经发送响应头后的超时；被取消的旧响应不能写回新话题。
 - `GET /api/quick-ask/models` 从同一个独立模型运行时返回 `{models: [{provider, id, label}]}`，供所有主引擎下的小窗设置选择模型，避免依赖 Pi 专有的子代理模型列表。模型目录请求同样支持取消与超时。
 - 未显式添加引用时，主会话只提供默认模型 ID。选中文字入口通过 `openQuickAsk` 事件发送文本快照，按独立解释模板插值后作为首条用户消息，不携带消息 ID、工具结果元数据或主会话提示词。
 

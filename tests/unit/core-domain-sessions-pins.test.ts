@@ -2,16 +2,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createSessionSurface, type SessionSurfaceOptions } from "../../packages/keel/src/app/session-surface.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { SettingsStorePort } from "../../packages/keel/src/contracts/settings-store.js";
+import { createSessionSurface, type SessionSurfaceOptions } from "../../server/core/runtime/app/session-surface.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { SettingsStorePort } from "../../server/core/runtime/contracts/settings-store.js";
 import {
 	ConversationPinIndex,
 	createSessionPins,
 	mergePinState,
-} from "../../packages/keel/src/domains/sessions/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/domains/sessions/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ConversationSummary, ServerMessage } from "../../server/protocol.js";
 
 const CWD = "/p/demo";

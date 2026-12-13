@@ -15,10 +15,10 @@ pi 编码智能体（`@earendil-works/pi-coding-agent` SDK）的 Web 聊天界�
 | 功能 | 单源 | 文档 |
 | --- | --- | --- |
 | **CLI 短命令 / 服务生命周期 / 自升级** | `bin/keel.mjs`★ | [`deployment.md`](docs/deployment.md#cli) |
-| 快照驱动 / 出帧闸 / 协议单源 / 多对话并发 | `server/snapshot-channel.ts`★ | [`architecture-core.md`](docs/architecture-core.md) |
+| 快照驱动 / 出帧闸 / 协议单源 / 多对话并发 | `server/core/runtime/domains/snapshots/channel.ts`★（`server/snapshot-channel.ts` 只是 re-export） | [`architecture-core.md`](docs/architecture-core.md) |
 | 侧栏排序 / 置顶 / 行归属与身份 | `web/src/conversation-order.ts`★ | [`architecture-ui.md`](docs/architecture-ui.md#侧栏历史会话加载) |
 | 安全边界（loopback/Origin/Cookie/appUrl/口令） | `server/auth-throttle.ts`★ | [`architecture-core.md`](docs/architecture-core.md) · [`agent-rules.md`](docs/agent-rules.md#一通信协议与数据安全) |
-| 单源判定（路径/回包/投影/错误/转录所有权） | `packages/keel/src/path-boundary.ts`★ | [`agent-rules.md`](docs/agent-rules.md#四架构与运行态约束) |
+| 单源判定（路径/回包/投影/错误/转录所有权） | `server/core/runtime/path-boundary.ts`★ | [`agent-rules.md`](docs/agent-rules.md#四架构与运行态约束) |
 | 前端 HTTP 请求（URL + 口令 + 失败回执） | `web/src/api-client.ts`★ | [`architecture-ui.md`](docs/architecture-ui.md#http-请求websrcapi-clientts-单源) |
 | 安静模式（只显示每轮最终回复 / 零痕迹） | `web/src/quiet-fold.ts`★ | [`architecture-ui.md`](docs/architecture-ui.md#安静模式issue-956) |
 | 随手问 / 选中文字解释 | `server/quick-ask.ts` | [`architecture-ui.md`](docs/architecture-ui.md#随手问独立小窗) |
@@ -27,10 +27,10 @@ pi 编码智能体（`@earendil-works/pi-coding-agent` SDK）的 Web 聊天界�
 | **ACP 引擎层 / 适配器安装 / 原生子会话** | `server/universal/acp/`★ | [`architecture-runtime.md`](docs/architecture-runtime.md) · [`architecture-pi-acp-engine.md`](docs/architecture-pi-acp-engine.md) |
 | 工具开关 / 工具提示词 / 内置工具覆盖 | `server/tool-manager.ts`★ | [`agent-rules.md`](docs/agent-rules.md#二工具定义与提示词规范) · [`tool-context-budget.md`](docs/tool-context-budget.md) |
 | 上下文预算 / 延迟加载 / 证据外置 | `server/soft-cap.ts` | [`tool-context-budget.md`](docs/tool-context-budget.md) |
-| **完整性单源** | `packages/keel/src/versioned-doc.ts`★ | [`agent-rules.md`](docs/agent-rules.md#四架构与运行态约束) · [`architecture-kernel.md`](docs/architecture-kernel.md#31-界面资源缺失) |
-| **会话退役 / 唯一喂轮出口** | `packages/keel/src/session-turns.ts`★ | [`architecture-core.md`](docs/architecture-core.md#会话退役与扩展运行态958) |
-| **入站投递**（压缩门 / 流式插队） | `server/conversation-delivery.ts`★ | [`architecture-runtime.md`](docs/architecture-runtime.md#压缩期的入站投递一个门一个队列一个排空点issues929) · [轮中注入](docs/architecture-runtime.md#流式期的轮中注入一种新的投递形态1138) |
-| 工具审批门禁与规则库 | `packages/keel/src/tool-approval.ts` | [`architecture-runtime.md`](docs/architecture-runtime.md#审批队列与共享展示) |
+| **完整性单源** | `server/core/runtime/versioned-doc.ts`★ | [`agent-rules.md`](docs/agent-rules.md#四架构与运行态约束) · [`architecture-kernel.md`](docs/architecture-kernel.md#31-界面资源缺失) |
+| **会话退役 / 唯一喂轮出口** | `server/core/runtime/session-turns.ts`★ | [`architecture-core.md`](docs/architecture-core.md#会话退役与扩展运行态958) |
+| **入站投递**（压缩门 / 流式插队） | `server/core/runtime/domains/turns/gate.ts`★ | [`architecture-runtime.md`](docs/architecture-runtime.md#压缩期的入站投递一个门一个队列一个排空点issues929) · [轮中注入](docs/architecture-runtime.md#流式期的轮中注入一种新的投递形态1138) |
+| 工具审批门禁与规则库 | `server/core/runtime/tool-approval.ts` | [`architecture-runtime.md`](docs/architecture-runtime.md#审批队列与共享展示) |
 | 桌面更新（状态机 / 单源结论 / 演进设计稿） | `desktop/updater.ts`★ | [`architecture-desktop-update.md`](docs/architecture-desktop-update.md) · [`architecture-desktop-runtime.md`](docs/architecture-desktop-runtime.md) |
 | Windows 系统集成（默认浏览器 / 文件关联） | `desktop/system-integration.ts`★ | [`architecture-system-integration.md`](docs/architecture-system-integration.md) |
 | 内置浏览器 / 桌面三模式 / Web 原生桥 / 快捷键 | `desktop/window-shortcuts.ts`★ | [`architecture-browser.md`](docs/architecture-browser.md#窗口级快捷键与窗口状态只有一个真相) |
@@ -40,6 +40,7 @@ pi 编码智能体（`@earendil-works/pi-coding-agent` SDK）的 Web 聊天界�
 | 左上角设备浮层（列表 / 手机抽屉） | `web/src/components/DevicePanel.tsx`★ | [`device-center.md`](docs/device-center.md#左上角设备浮层桌面浮层--手机抽屉) |
 | 手机 App / 多设备切换 / 原生通知 | `mobile/` | [`mobile.md`](docs/mobile.md) |
 | 终端 PTY / 原生 CLI / bash 接管 / SCM | `server/terminal-query.ts`★ | [`architecture-terminal.md`](docs/architecture-terminal.md) |
+| **Windows bash 来源**（候选 / 随包 / 安装期下载） | `server/windows-bash.ts`★ | [`development.md`](docs/development.md#windows-bash-的来源) |
 | 终端右键引用（终端 / 输出文字） | `web/src/terminal-quote.ts`★ | [`architecture-terminal.md`](docs/architecture-terminal.md#终端右键引用终端对象与引用输出文字) |
 | 命令防卡死 / 硬超时 / 后台托管 / shim 解析 | `server/bg-tasks/`★ | [`development.md`](docs/development.md#命令执行防卡死) · [`agent-rules.md`](docs/agent-rules.md#七终端命令执行防卡死) |
 | 附件 / 图片预览 / OCR / 标注 / 系统截图 | `server/file-save.ts` | [`architecture-attachments.md`](docs/architecture-attachments.md) |
@@ -48,7 +49,7 @@ pi 编码智能体（`@earendil-works/pi-coding-agent` SDK）的 Web 聊天界�
 | 引擎自带插件行（DSH profile） | `server/dsh-plugin-overlay.ts`★ | [`architecture-plugins.md`](docs/architecture-plugins.md#引擎自带插件行dsh-profile) |
 | **独立 keel 引擎**（目标形态设计稿） | `keel-engine/src/index.ts`★ | [`architecture-keel-engine-target.md`](docs/architecture-keel-engine-target.md) |
 | 统一 TTS / 系统语音 / 插件音色 / QQ 语音 | `server/tts-service.ts`★ | [`architecture-tts.md`](docs/architecture-tts.md) |
-| 子代理 / 通信 / 工作树 / 过户 | `packages/keel/src/app/subagent-settlement.ts`★ | [`architecture-runtime.md`](docs/architecture-runtime.md) · [`root-cause-boundaries.md`](docs/root-cause-boundaries.md) |
+| 子代理 / 通信 / 工作树 / 过户 | `server/core/runtime/app/subagent-settlement.ts`★ | [`architecture-runtime.md`](docs/architecture-runtime.md) · [`root-cause-boundaries.md`](docs/root-cause-boundaries.md) |
 | 目标模式 2.0 / 委派 / 计划模式 | `server/goal-run-rounds.ts` | [`goal-conversation-design.md`](docs/goal-conversation-design.md) |
 | 无人值守 / 常驻执行者 / `alwaysOn` 插件 | `server/background-executors.ts`★ | [`unattended-operation.md`](docs/unattended-operation.md) |
 | 沙盒工作区 | — | [`architecture-sandbox.md`](docs/architecture-sandbox.md) |

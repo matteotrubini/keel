@@ -7,7 +7,7 @@ import { remoteNativeCliCleanupQueue } from "./native-cli-remote-cleanup.js";
 import { normalizePathKey } from "./client-state.js";
 import { runWorkspaceCommand } from "./workspace-queue.js";
 import { prepareNativeCliPaste, type NativeCliPasteContext } from "./native-cli.js";
-import { pickSetSettingsPayload } from "../packages/keel/src/domains/settings/patch.js";
+import { pickSetSettingsPayload } from "./core/runtime/domains/settings/patch.js";
 
 export function handleFileMessage(msg: ClientMessage, cs: DispatchSession): boolean {
 	switch (msg.type) {
@@ -855,6 +855,9 @@ export function handlePlanAndGoalMessage(msg: ClientMessage, cs: DispatchSession
 			return true;
 		case "set_delegate_mode":
 			void cs.setDelegateMode?.(msg.enabled, msg.conversationId);
+			return true;
+		case "handoff_conversation":
+			void cs.handoffConversation?.(msg.id, msg.engine, { detailed: msg.detailed === true });
 			return true;
 		default:
 			return false;

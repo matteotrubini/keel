@@ -12,6 +12,8 @@ export interface HistoryRowSource {
 	id: string;
 	title: string;
 	updatedAt: number;
+	/** 用户创作时间（最后一条用户消息）；引擎自己的输出不推进它。 */
+	editedAt?: number;
 	pinned?: boolean;
 	firstMessage: string;
 	messageCount: number;
@@ -41,6 +43,7 @@ export function historyRowsPage(
 		firstMessage: c.firstMessage,
 		messageCount: c.messageCount,
 		modified: c.updatedAt,
+		...(c.editedAt ? { editedAt: c.editedAt } : {}),
 		pinned: Boolean(c.pinned),
 	}));
 	return { rows: rows.slice(0, limit), hasMore: rows.length > limit };

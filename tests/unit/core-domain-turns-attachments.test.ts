@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { prepareUserTurn } from "../../packages/keel/src/domains/turns/attachments.js";
+import { prepareUserTurn } from "../../server/core/runtime/domains/turns/attachments.js";
 import type {
 	AttachmentContext,
 	AttachmentsPort,
 	PreparedAttachmentParts,
-} from "../../packages/keel/src/contracts/attachments.js";
-import type { PromptAttachment } from "../../packages/keel/src/protocol.js";
+} from "../../server/core/runtime/contracts/attachments.js";
+import type { PromptAttachment } from "../../server/core/runtime/protocol.js";
 
 const CTX: AttachmentContext = {
 	clientId: "c1",

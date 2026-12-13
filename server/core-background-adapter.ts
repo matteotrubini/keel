@@ -1,4 +1,4 @@
-import type { BackgroundPort } from "../packages/keel/src/contracts/background.js";
+import type { BackgroundPort } from "./core/runtime/contracts/background.js";
 import { createBackgroundPanel } from "./background-panel.js";
 import type { BackgroundPanelTasks } from "./background-task-service.js";
 import { JOB_TASK_PREFIX, backgroundToolFace, toJobInfo, type BackgroundJobsPort } from "./bg-tasks/index.js";

@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/path-boundary.js";
+export * from "./core/runtime/path-boundary.js";

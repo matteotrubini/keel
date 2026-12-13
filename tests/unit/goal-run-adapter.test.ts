@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { GoalPrefs } from "../../packages/keel/src/contracts/goals.js";
-import type { GoalRunSinks } from "../../packages/keel/src/domains/goals/index.js";
+import type { GoalPrefs } from "../../server/core/runtime/contracts/goals.js";
+import type { GoalRunSinks } from "../../server/core/runtime/domains/goals/index.js";
 import { createCoreGoalRunPort, type GoalRunPrefsStore } from "../../server/core-goal-run-adapter.js";
-import type { GoalStatus, ServerMessage } from "../../packages/keel/src/protocol.js";
+import type { GoalStatus, ServerMessage } from "../../server/core/runtime/protocol.js";
 
 interface OpenedChild {
 	id: string;

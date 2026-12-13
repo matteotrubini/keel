@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientStateStore } from "../../server/client-state.js";
 import { handleFileMessage, handleSessionLifecycleMessage } from "../../server/dispatch-domain-handlers.js";
-import { orderProjects, pushProjects } from "../../packages/keel/src/domains/projects/index.js";
+import { orderProjects, pushProjects } from "../../server/core/runtime/domains/projects/index.js";
 import { resolveProjectDisplayName } from "../../web/src/title-settings.js";
 
 describe("项目改名与打开项目指定名称", () => {

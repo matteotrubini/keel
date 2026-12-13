@@ -6,8 +6,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Component, OverlayHandle, OverlayOptions } from "@earendil-works/pi-tui";
 import type { ServerMessage } from "./protocol.js";
-import { UiDialogTable } from "../packages/keel/src/domains/ui-bridge/dialogs.js";
-import { UiOverlayTable } from "../packages/keel/src/domains/ui-bridge/overlays.js";
+import { UiDialogTable } from "./core/runtime/domains/ui-bridge/dialogs.js";
+import { UiOverlayTable } from "./core/runtime/domains/ui-bridge/overlays.js";
 import { VirtualTuiBridge } from "./virtual-tui.js";
 
 // Ensure global theme is initialized so extensions calling getSettingsListTheme(),
@@ -181,7 +181,7 @@ export class WebUIContext {
 	 *
 	 * 进程级写者（只写一次、值不变就不重写的插件）由此不会被某条对话的生死带走；而「上一个会话的清单
 	 * 留在面板里」（issue #952）的成因是**扩展拿到根 context**，那条路已经收口：会话级扩展一律经
-	 * `uiContextFor(convId)` → `forConversation(convId)` 拿门面（`packages/keel/src/app/engine-sessions.ts`）。
+	 * `uiContextFor(convId)` → `forConversation(convId)` 拿门面（`server/core/runtime/app/engine-sessions.ts`）。
 	 * 反过来说：谁要是把根 context 又塞进一条会话的 `bindExtensions`，串台就会从这条路回来。
 	 */
 	setWidget: ExtensionUIContext["setWidget"] = (key, content, options) => {

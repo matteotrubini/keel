@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/serialize.js";
+export * from "./core/runtime/serialize.js";

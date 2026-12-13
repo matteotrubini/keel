@@ -1,6 +1,6 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { PromptAttachment, ServerMessage, TerminalInfo } from "./protocol.js";
-import { attachmentCardDetails } from "../packages/keel/src/contracts/attachment-cards.js";
+import { attachmentCardDetails } from "./core/runtime/contracts/attachment-cards.js";
 import {
 	uploadLimitBytes,
 	isUploadDataTooLong,

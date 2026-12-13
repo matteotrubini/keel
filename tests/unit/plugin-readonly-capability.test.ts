@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { pluginToolToDefinition } from "../../packages/keel/src/agent-formatters.js";
-import { withChatModeGates } from "../../packages/keel/src/adapters/sdk/chat-mode.js";
-import type { PluginAgentTool } from "../../packages/keel/src/contracts/plugin.js";
-import { replayToolGate } from "../../packages/keel/src/domains/tools/gate-replay.js";
+import { pluginToolToDefinition } from "../../server/core/runtime/agent-formatters.js";
+import { withChatModeGates } from "../../server/core/runtime/adapters/sdk/chat-mode.js";
+import type { PluginAgentTool } from "../../server/core/runtime/contracts/plugin.js";
+import { replayToolGate } from "../../server/core/runtime/domains/tools/gate-replay.js";
 import {
 	getToolReadOnlyMeta,
 	isToolDefinitelyNonReadOnly,
 	planModeDenial,
 	readOnlyToolCallAllowed,
-} from "../../packages/keel/src/plan-mode.js";
-import { DEFAULT_CLIENT_SETTINGS } from "../../packages/keel/src/settings-schema.js";
-import { subagentSecurityDenial, withSubagentSecurityGate } from "../../packages/keel/src/subagent-security-gate.js";
+} from "../../server/core/runtime/plan-mode.js";
+import { DEFAULT_CLIENT_SETTINGS } from "../../server/core/runtime/settings-schema.js";
+import { subagentSecurityDenial, withSubagentSecurityGate } from "../../server/core/runtime/subagent-security-gate.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 function makePluginTool(name: string, opts: Partial<PluginAgentTool> = {}): PluginAgentTool {

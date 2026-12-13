@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { FiAperture, FiCheck, FiDownload, FiRefreshCw, FiTrash2 } from "react-icons/fi";
-import { ENGINE_CATALOG } from "../../../packages/keel/src/engine-catalog";
+import { ENGINE_CATALOG } from "../../../server/core/runtime/engine-catalog";
 import { appSend, useAppGlobals, useEngineStatuses } from "../app-globals";
 import { useI18n } from "../i18n";
 import type { EngineId } from "../types";

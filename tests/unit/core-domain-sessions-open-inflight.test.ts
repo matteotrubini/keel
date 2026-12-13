@@ -1,11 +1,11 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { acceptsTurns, Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+import { acceptsTurns, Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import {
 	createSessionEntityHandlers,
 	type SessionEntityOptions,
-} from "../../packages/keel/src/domains/sessions/index.js";
-import type { RebindRequest, RebindResult } from "../../packages/keel/src/domains/sessions/rebind.js";
+} from "../../server/core/runtime/domains/sessions/index.js";
+import type { RebindRequest, RebindResult } from "../../server/core/runtime/domains/sessions/rebind.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 /**

@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/delegate-mode.js";
+export * from "./core/runtime/delegate-mode.js";

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { TurnCapableSession } from "../../packages/keel/src/contracts/session.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
-import { TurnRunner } from "../../packages/keel/src/domains/turns/index.js";
-import { createGoalRunSinks } from "../../packages/keel/src/domains/goals/index.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import type { TurnCapableSession } from "../../server/core/runtime/contracts/session.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import { TurnRunner } from "../../server/core/runtime/domains/turns/index.js";
+import { createGoalRunSinks } from "../../server/core/runtime/domains/goals/index.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
 /**
  * 目标运行的组合层（`createGoalRunSinks`）真的在动内核的那几件东西：

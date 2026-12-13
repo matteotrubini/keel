@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/project-scripts.js";
+export * from "./core/runtime/project-scripts.js";

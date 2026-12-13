@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createEngineSessionRegistry } from "../../packages/keel/src/app/engine-sessions.js";
-import { PluginToolsBinder } from "../../packages/keel/src/app/plugin-tools-binder.js";
+import { createEngineSessionRegistry } from "../../server/core/runtime/app/engine-sessions.js";
+import { PluginToolsBinder } from "../../server/core/runtime/app/plugin-tools-binder.js";
 
 /**
  * 定义归宿主的工具（`schedule` / `present_files` / `skill`）在标准引擎里的注册面。
@@ -218,7 +218,7 @@ describe("宿主工具注册（schedule / present_files / skill）", () => {
 
 	it("组合根真的把端口接上了（漏接 = 工具永远不注册，开关成摆设）", () => {
 		const root = join(__dirname, "../..");
-		const assembly = readFileSync(join(root, "packages/keel/src/app/client-assembly.ts"), "utf8");
+		const assembly = readFileSync(join(root, "server/core/runtime/app/client-assembly.ts"), "utf8");
 		expect(assembly).toContain("hostTools: options.hostTools");
 		const index = readFileSync(join(root, "server/index.ts"), "utf8");
 		expect(index).toContain("makeScheduleTool(");

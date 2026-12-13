@@ -4,8 +4,8 @@ import {
 	SCM_COMMITMSG_UNWIRED,
 	type ScmCommitMessagePort,
 	type ScmCommitMessageResult,
-} from "../../packages/keel/src/contracts/scm.js";
-import { createScmHandlers } from "../../packages/keel/src/domains/scm/index.js";
+} from "../../server/core/runtime/contracts/scm.js";
+import { createScmHandlers } from "../../server/core/runtime/domains/scm/index.js";
 
 /**
  * `scmGenCommitMessage` 的内核这一段只有一个职责：**按 `reqId` 把宿主结论拼成一帧 `scm_data`**。

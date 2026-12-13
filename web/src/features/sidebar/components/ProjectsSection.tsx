@@ -28,7 +28,7 @@ import {
 	FiX,
 } from "react-icons/fi";
 import { LuFlaskConical, LuFolder, LuFolderOpen } from "react-icons/lu";
-import { ENGINE_CATALOG } from "../../../../../packages/keel/src/engine-catalog";
+import { ENGINE_CATALOG } from "../../../../../server/core/runtime/engine-catalog";
 import { appSend } from "../../../app-globals";
 import { AGENTS_SECTION_ENTRY_ID, isAgentsSectionShown } from "../../../left-sections";
 import { AgentBotsSection } from "../../../components/AgentBotsSection";

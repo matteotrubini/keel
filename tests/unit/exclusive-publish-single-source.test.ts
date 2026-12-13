@@ -17,7 +17,8 @@ import { LINK_UNSUPPORTED_CODES, publishFileExclusive, publishFileExclusiveSync 
  */
 
 const SERVER = fileURLToPath(new URL("../../server", import.meta.url));
-const OWNER = join(SERVER, "atomic-file.ts");
+/** 真实现住在运行时树里（P3 后 `server/atomic-file.ts` 只是 re-export shim）。 */
+const OWNER = join(SERVER, "core", "runtime", "atomic-file.ts");
 
 function walk(dir: string, out: string[] = []): string[] {
 	for (const entry of readdirSync(dir, { withFileTypes: true })) {

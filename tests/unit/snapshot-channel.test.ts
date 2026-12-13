@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../../server/protocol.js";
 import { SnapshotChannel, snapshotContentKey, type SnapshotProduct } from "../../server/snapshot-channel.js";
+import { SnapshotHost } from "../../server/core/runtime/app/snapshot-host.js";
 
 function light(rev: number, extra: Record<string, unknown> = {}) {
 	return {
@@ -152,5 +153,51 @@ describe("SnapshotChannel", () => {
 		ch.reset();
 		expect(ch.current).toBeNull();
 		expect(ch.push(product(2, ["a"]), out.deliver)).toBe("full");
+	});
+});
+
+describe("SnapshotHost · 引擎宿主入口（pi / 通用引擎共用同一份闸）", () => {
+	function host() {
+		const sinks = new Map<string, (msg: ServerMessage) => void | boolean>();
+		const frames = new Map<string, ServerMessage[]>();
+		const add = (name: string) => {
+			const out: ServerMessage[] = [];
+			const sink = (msg: ServerMessage) => void out.push(msg);
+			frames.set(name, out);
+			sinks.set(name, sink);
+			return sink;
+		};
+		return { frames, add, host: new SnapshotHost(() => [...sinks.values()]) };
+	}
+
+	it("扇出：老 sink 走增量，新加的 sink 拿全量（每 sink 一份基线）", () => {
+		const h = host();
+		h.add("a");
+		h.host.publish("c1", product(1, ["m1"]));
+		h.host.publish("c1", product(2, ["m1", "m2"]));
+		expect(h.frames.get("a")?.map((f) => f.type)).toEqual(["snapshot", "snapshot_delta"]);
+
+		h.add("b");
+		h.host.publish("c1", product(3, ["m1", "m2", "m3"]));
+		expect(
+			h.frames.get("b")?.map((f) => f.type),
+			"新 sink 没有基线 → 全量",
+		).toEqual(["snapshot"]);
+		expect(
+			h.frames.get("a")?.map((f) => f.type),
+			"老 sink 只补差异",
+		).toEqual(["snapshot", "snapshot_delta", "snapshot_delta"]);
+	});
+
+	it("get_state 只答那一条连接（`sink` 定向，不跟着扇出）", () => {
+		const h = host();
+		h.add("a");
+		const sinkB = h.add("b");
+		h.host.publish("c1", product(1, ["m1"]));
+		h.host.publish("c1", product(2, ["m1", "m2"]));
+		const aCount = h.frames.get("a")?.length ?? 0;
+		h.host.publish("c1", product(3, ["m1", "m2", "m3"]), { sink: sinkB, since: 2 });
+		expect(h.frames.get("a")?.length, "定向帧不该扇出").toBe(aCount);
+		expect(h.frames.get("b")?.map((f) => f.type)).toEqual(["snapshot", "snapshot_delta", "snapshot_delta"]);
 	});
 });

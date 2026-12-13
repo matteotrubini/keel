@@ -1,7 +1,7 @@
 import { rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import type { NativeCliLaunch, NativeCliLaunched, NativeCliTarget } from "../packages/keel/src/contracts/native-cli.js";
+import type { NativeCliLaunch, NativeCliLaunched, NativeCliTarget } from "./core/runtime/contracts/native-cli.js";
 import { isDefaultNativeCliTitle, persistNativeCliConfig } from "./native-cli.js";
 import {
 	assignNativeCliProcessId,

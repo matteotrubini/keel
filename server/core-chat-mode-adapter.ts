@@ -1,8 +1,8 @@
-import type { ChatModePort } from "../packages/keel/src/contracts/goals.js";
-import type { ChatModeTranscript } from "../packages/keel/src/adapters/sdk/chat-mode.js";
-import type { ChatModeKind } from "../packages/keel/src/domains/tools/index.js";
-import { delegateNoticeText } from "../packages/keel/src/delegate-mode.js";
-import { planModeNoticeText } from "../packages/keel/src/plan-mode.js";
+import type { ChatModePort } from "./core/runtime/contracts/goals.js";
+import type { ChatModeTranscript } from "./core/runtime/adapters/sdk/chat-mode.js";
+import type { ChatModeKind } from "./core/runtime/domains/tools/index.js";
+import { delegateNoticeText } from "./core/runtime/delegate-mode.js";
+import { planModeNoticeText } from "./core/runtime/plan-mode.js";
 import type { ServerMessage } from "./protocol.js";
 import {
 	appendModeEntry,

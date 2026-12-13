@@ -1,3 +1,4 @@
+import { BUILTIN_TOOL_DESCRIPTIONS } from "../../../server/core/contracts/tool-descriptions.js";
 import {
 	InlineCodemodeSandbox,
 	loadQuickJSWasm,
@@ -56,10 +57,9 @@ export function createCodemodePlugin(options: CodemodePluginOptions = {}): Plugi
 			ctx.effect(
 				registry.register({
 					name: "codemode",
+					capabilities: ["exec"],
 					namespace: "core",
-					description:
-						"Execute an async JavaScript script in a QuickJS WASM sandbox with access to `tools.<name>(args)` for batching and filtering tool calls.",
-					readOnly: false,
+					description: BUILTIN_TOOL_DESCRIPTIONS.codemode,
 					parameters: {
 						type: "object",
 						properties: {

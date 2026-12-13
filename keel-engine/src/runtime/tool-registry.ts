@@ -3,6 +3,24 @@ import type { CoreContentBlock, ModelTransport, ToolSchema } from "../transport/
 
 export type ToolExposure = "direct" | "deferred" | "codemode" | "hidden";
 
+/**
+ * 工具的结构化能力声明（不变量：权限按「能力 × 资源」建模，不按工具名）。
+ * 内建工具必须声明；外部工具（MCP / 宿主）行为不在引擎里，仍用 `readOnly` 这一外部声明。
+ */
+export type ToolCapability = "fs:read" | "fs:write" | "exec" | "net" | "spawn";
+
+/** 有副作用的能力：出现任一即不是只读工具。`net` 只是读网络，允许在只读模式出现。 */
+const MUTATING_CAPABILITIES: readonly ToolCapability[] = ["fs:write", "exec", "spawn"];
+
+/**
+ * 只读判定的**唯一实现**：声明了 `capabilities` 就按能力算（结构化，改不动声明就改不了行为），
+ * 否则退回外部的 `readOnly` 声明（MCP 服务端自述 / 宿主工具）。
+ */
+export function isReadOnlyTool(def: Pick<ToolDef, "capabilities" | "readOnly">): boolean {
+	if (def.capabilities) return !def.capabilities.some((cap) => MUTATING_CAPABILITIES.includes(cap));
+	return def.readOnly === true;
+}
+
 export interface ToolResult {
 	readonly content: readonly CoreContentBlock[];
 	readonly isError?: boolean;
@@ -20,6 +38,9 @@ export interface ToolDef<TArgs extends Record<string, unknown> = Record<string, 
 	readonly namespace?: string;
 	readonly description: string;
 	readonly parameters: Record<string, unknown>;
+	/** 内建工具的行为声明（`[]` = 无副作用）；外部工具可省略，改用 `readOnly`。 */
+	readonly capabilities?: readonly ToolCapability[];
+	/** 仅外部工具使用：服务端/宿主自述的只读性；内建工具一律用 `capabilities`。 */
 	readonly readOnly?: boolean;
 	readonly defaultExposure?: ToolExposure;
 	readonly promptGuideline?: string;
@@ -144,7 +165,7 @@ export class ToolRegistry {
 		for (const def of this.defs.values()) {
 			if (allowSet && !allowSet.has(def.name)) continue;
 			if (disabledSet.has(def.name)) continue;
-			if (policy.readOnlyOnly && !def.readOnly) continue;
+			if (policy.readOnlyOnly && !isReadOnlyTool(def)) continue;
 			if (policy.codemodeOnly && def.name !== "codemode" && def.name !== "tool_search") continue;
 
 			const exposure = def.defaultExposure ?? "direct";

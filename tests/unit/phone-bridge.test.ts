@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UiBridgeCallResult } from "../../packages/keel/src/contracts/ui-bridge.js";
+import type { UiBridgeCallResult } from "../../server/core/runtime/contracts/ui-bridge.js";
 import { bridgeHarness, frames } from "../helpers/ui-bridge.js";
 
 const failure = (result: UiBridgeCallResult): Extract<UiBridgeCallResult, { ok: false }> => {

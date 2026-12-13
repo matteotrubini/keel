@@ -655,6 +655,49 @@ describe("左栏会话位置与纯背景高亮守卫", () => {
 		expect(titles()).toEqual(["中间", "较新", "较旧"]);
 	});
 
+	it("多个对话同时跑时，引擎输出推高的最近活动时间不让左栏重排（同一条会话流式也有来回切换）", () => {
+		setAppGlobals({ cwd: "/test", ready: true, status: "open", workspaceRoots: [] });
+		const sessions = [
+			{ path: "/test/a.jsonl", sessionId: "a", name: "先问的", modified: 200, editedAt: 200 },
+			{ path: "/test/b.jsonl", sessionId: "b", name: "后问的", modified: 300, editedAt: 300 },
+		];
+		const a = {
+			id: "conv-a",
+			sessionId: "a",
+			sessionFile: sessions[0].path,
+			cwd: "/test",
+			title: "先问的",
+			messageCount: 2,
+			isStreaming: true,
+		};
+		const b = {
+			id: "conv-b",
+			sessionId: "b",
+			sessionFile: sessions[1].path,
+			cwd: "/test",
+			title: "后问的",
+			messageCount: 2,
+			isStreaming: true,
+		};
+		const { container, rerender } = mountLeftPanel({ sessions, conversations: [a, b] });
+		const titles = () =>
+			Array.from(container.querySelectorAll(".lp-project-tree-children .conv-title-text"), (node) => node.textContent);
+		expect(titles()).toEqual(["后问的", "先问的"]);
+		// a 吐了一大段（活动时间追上去），b 也还在跑：两条都只推 `modified`，顺序必须不动。
+		const streaming = [
+			{ ...sessions[0], modified: 9_000 },
+			{ ...sessions[1], modified: 5_000 },
+		];
+		for (const active of [a, b]) {
+			rerender({ sessions: streaming, conversations: [a, b], activeConversationId: active.id });
+			expect(titles()).toEqual(["后问的", "先问的"]);
+		}
+		// 用户在 a 里真发了消息：这才是唯一的移动理由。
+		const edited = [{ ...sessions[0], modified: 9_000, editedAt: 9_000 }, sessions[1]];
+		rerender({ sessions: edited, conversations: [a, b] });
+		expect(titles()).toEqual(["先问的", "后问的"]);
+	});
+
 	it("创建、运行和移除工作树子代理时父对话保留位置，直接发送给子代理才提升父树", () => {
 		setAppGlobals({ cwd: "/test", ready: true, status: "open", workspaceRoots: [] });
 		const sessions = [

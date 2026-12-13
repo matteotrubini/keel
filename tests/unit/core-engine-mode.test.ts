@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CoreEngine, CoreEngineNotReadyError } from "../../packages/keel/src/app/core-engine.js";
+import { CoreEngine, CoreEngineNotReadyError } from "../../server/core/runtime/app/core-engine.js";
 import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 /** 装配参数里唯一必需的能力：设置存储端口（宿主在 core 模式下注入真 store）。 */

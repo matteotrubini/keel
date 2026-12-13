@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { PluginHost, type PluginDef } from "../../keel-engine/src/index.js";
+import { MissingServiceError, PluginHost, type PluginDef } from "../../keel-engine/src/index.js";
 
 function collectTsFiles(dir: string): string[] {
 	const out: string[] = [];
@@ -114,7 +114,8 @@ describe("keel-engine L1 micro-kernel", () => {
 				apply() {},
 			},
 		]);
-		await expect(missingHost.start()).rejects.toThrow(/requires missing service "nonexistent"/);
+		await expect(missingHost.start()).rejects.toThrow(MissingServiceError);
+		await expect(missingHost.start()).rejects.toThrow(/"nonexistent" is not available/);
 
 		const cycleHost = new PluginHost([
 			{ id: "p1", provides: ["s1"], requires: ["s2"], apply() {} },
@@ -144,6 +145,32 @@ describe("keel-engine L1 micro-kernel", () => {
 		]);
 		await expect(rollbackHost.start()).rejects.toThrow("boom");
 		expect(cleaned).toBe(true);
+	});
+
+	it("enforces invariant 1: kernel/ and runtime/ never touch fs / child_process / net", () => {
+		const srcRoot = resolve("keel-engine/src");
+		// 端口实现允许 IO：keel-native 的 TranscriptStore 就住在 runtime（写自己的 .jsonl）。
+		const PORT_IMPLEMENTATIONS = new Set(["runtime/transcript.ts"]);
+		const forbidden = /from\s+["']node:(?:fs|fs\/promises|child_process|net)["']/;
+		const offenders: string[] = [];
+		for (const file of collectTsFiles(srcRoot)) {
+			const rel = relative(srcRoot, file).replace(/\\/g, "/");
+			if (!(rel.startsWith("kernel/") || rel.startsWith("runtime/"))) continue;
+			if (PORT_IMPLEMENTATIONS.has(rel)) continue;
+			if (forbidden.test(readFileSync(file, "utf8"))) offenders.push(rel);
+		}
+		expect(
+			offenders,
+			"IO 只能住在端口实现里（backends/ · transport/ · sources/ · TranscriptStore）；runtime/ 与 kernel/ 保持纯。",
+		).toEqual([]);
+	});
+
+	it("keeps context discovery out of runtime (它是端口实现，不是内核)", () => {
+		const runtimeContext = readFileSync(resolve("keel-engine/src/runtime/context-files.ts"), "utf8");
+		expect(runtimeContext).not.toContain("node:fs");
+		expect(runtimeContext).not.toContain("discoverPromptContextFiles(");
+		const source = readFileSync(resolve("keel-engine/src/sources/context-fs.ts"), "utf8");
+		expect(source).toContain("export function discoverPromptContextFiles");
 	});
 
 	it("enforces L0 single-source dependency boundary: only pi-ai-transport imports @earendil-works/pi-ai", () => {

@@ -15,7 +15,7 @@
  * 纯翻译层：不持状态、不读盘、不 spawn。
  */
 import { JOB_TASK_PREFIX } from "./types.js";
-import type { BackgroundJobInfo } from "../../packages/keel/src/contracts/background.js";
+import type { BackgroundJobInfo } from "../core/runtime/contracts/background.js";
 import { toJobInfo } from "./client.js";
 import type { BackgroundJobsPort } from "./port.js";
 

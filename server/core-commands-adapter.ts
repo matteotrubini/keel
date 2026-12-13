@@ -3,7 +3,7 @@ import type {
 	SlashCommandActions,
 	SlashCommandSinks,
 	SlashCommandsPort,
-} from "../packages/keel/src/contracts/commands.js";
+} from "./core/runtime/contracts/commands.js";
 import { SlashCommandsService, parseSlash, type SlashHost } from "./slash-commands.js";
 import { runTurn } from "./session-turns.js";
 import type { PluginCommandDef } from "./plugins.js";

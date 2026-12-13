@@ -1,13 +1,13 @@
-import { CoreEngineNotReadyError } from "../packages/keel/src/contracts/core-engine-errors.js";
+import { CoreEngineNotReadyError } from "./core/runtime/contracts/core-engine-errors.js";
 import type {
 	GoalPrefs,
 	GoalRunPort,
 	GoalStartOptions,
 	GoalWizardOptions,
-} from "../packages/keel/src/contracts/goals.js";
-import { DEFAULT_GOAL_PREFS, goalStatusOfPrefs } from "../packages/keel/src/domains/goals/index.js";
-import type { GoalRunSinks } from "../packages/keel/src/domains/goals/index.js";
-import { resolveServerLang, type ServerLang } from "../packages/keel/src/i18n.js";
+} from "./core/runtime/contracts/goals.js";
+import { DEFAULT_GOAL_PREFS, goalStatusOfPrefs } from "./core/runtime/domains/goals/index.js";
+import type { GoalRunSinks } from "./core/runtime/domains/goals/index.js";
+import { resolveServerLang, type ServerLang } from "./core/runtime/i18n.js";
 import { parseModelSpec } from "./attachments.js";
 import {
 	GOAL_EXEC_FAILED_ROUNDS_LIMIT,

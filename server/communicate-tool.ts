@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/adapters/tools/communicate.js";
+export * from "./core/runtime/adapters/tools/communicate.js";

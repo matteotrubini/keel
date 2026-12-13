@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { Scope } from "../../packages/keel/src/scope.js";
+import { Scope } from "../../server/core/runtime/scope.js";
 import { NavigationOps } from "../../web/src/state/chat/navigation-ops/ops.js";
 import type { Action } from "../../web/src/state/chat/types.js";
 

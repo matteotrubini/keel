@@ -4256,5 +4256,20 @@
 	"mermaidZoomHint": "拖动平移 · 滚轮缩放 · 双击适应/1:1",
 	"schedulerNewConversation": "每次运行新建对话",
 	"schedulerNewConversationHint": "关闭时：有任务对话就复用，没有就新建",
-	"schedulerEngineLabel": "执行引擎"
+	"schedulerEngineLabel": "执行引擎",
+	"handoffTo": "交接给",
+	"handoffDirect": "直接交接",
+	"handoffDetailed": "先生成简报再交接",
+	"handoffDontAskAgain": "不再提示",
+	"handoffBack": "返回",
+	"handoffConfirm": "确认交接",
+	"handoffBadge": "接续自 {{engine}}",
+	"handoffFromTip": "这条对话接续自 {{engine}} 引擎的对话 {{id}}（历史以简报形式带入）",
+	"exportMarkdown": "复制为 Markdown",
+	"conversationImport.pastePlaceholder": "粘贴中性 JSONL（导出件）即可导入为一条新对话",
+	"conversationImport.pasteImport": "从 JSONL 导入",
+	"conversationImport.pasting": "导入中…",
+	"conversationImport.pickFile": "选择文件…",
+	"exportDownload": "下载为 Markdown",
+	"conversationImport.overwritten": "覆盖 {{count}} 条"
 }

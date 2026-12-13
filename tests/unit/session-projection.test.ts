@@ -243,7 +243,7 @@ describe("历史检索按投影口径过滤", () => {
 });
 
 describe("会话投影单源守卫", () => {
-	/** 按模块基名记账：搬家（server/ → packages/keel/src/）后断言不变。 */
+	/** 按模块基名记账：搬家（server/ → server/core/runtime/）后断言不变。 */
 	function guardSources(): { name: string; source: string; code: string }[] {
 		return codeFiles().map((file) => {
 			const source = readFileSync(file, "utf8");

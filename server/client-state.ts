@@ -24,7 +24,7 @@ import {
 	type ClientSettings,
 	type SettingsPreset,
 	type SharedSettingsChange,
-} from "../packages/keel/src/settings-schema.js";
+} from "./core/runtime/settings-schema.js";
 import {
 	DEFAULT_CODEMODE_INLINE_BUDGET,
 	DEFAULT_CODEMODE_MODE,
@@ -50,8 +50,8 @@ import {
 	normalizeSkillsMaxFileBytes,
 	normalizeSubagentAutoWakeMaxTurns,
 	normalizeToolWatchdogTimeoutMs,
-} from "../packages/keel/src/settings-normalize.js";
-import { DEFAULT_UI_LAYOUT, normalizeUiLayout } from "../packages/keel/src/ui-layout.js";
+} from "./core/runtime/settings-normalize.js";
+import { DEFAULT_UI_LAYOUT, normalizeUiLayout } from "./core/runtime/ui-layout.js";
 import {
 	DEFAULT_DISABLED_MARKERS,
 	normalizePathKey,
@@ -59,17 +59,17 @@ import {
 	type ClientState,
 	type ConversationOrderState,
 	type MarkerSettings,
-} from "../packages/keel/src/projects-schema.js";
+} from "./core/runtime/projects-schema.js";
 
 /**
  * 设置 schema 的单源在 keel（`settings-schema` / `settings-normalize` / `ui-layout` / `projects-schema`），
  * 老位置只再导出一次，主应用 100+ 处 import 不用动。真正还住在宿主这边的只有**提示词来源的归一**
  * （`normalizePromptDisabled` / `normalizePromptOverrides`，它们依赖 `prompt-composer` 的 token 表）。
  */
-export * from "../packages/keel/src/projects-schema.js";
-export * from "../packages/keel/src/settings-normalize.js";
-export * from "../packages/keel/src/settings-schema.js";
-export * from "../packages/keel/src/ui-layout.js";
+export * from "./core/runtime/projects-schema.js";
+export * from "./core/runtime/settings-normalize.js";
+export * from "./core/runtime/settings-schema.js";
+export * from "./core/runtime/ui-layout.js";
 
 export function normalizePromptDisabled(
 	stored?: { promptDisabled?: string[]; _promptPluginDevConfigured?: boolean } | null,

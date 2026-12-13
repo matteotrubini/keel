@@ -9,7 +9,7 @@ import {
 	resolveModelProtocol,
 } from "../model-resolver.js";
 import { loadDurablePeerModule } from "./durable-loader.js";
-import { THINKING_LEVELS } from "../../packages/keel/src/thinking-levels.js";
+import { THINKING_LEVELS } from "../core/runtime/thinking-levels.js";
 
 function mergeProviderHeaders(...sources: Array<Record<string, string> | undefined>): Record<string, string> {
 	const headers = new Map<string, [string, string]>();

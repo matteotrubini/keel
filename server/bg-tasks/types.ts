@@ -5,17 +5,17 @@
  * 只保留 shell 任务需要的字段与终态词表，delegate / fusion / attested / 遥测一律不带过来。
  *
  * 状态词表与 `job:` 前缀**不在本文件定义**：它们是跨端 token，单源在协议
- * （`packages/keel/src/protocol.ts` 的 `BgJobStatus` / `JOB_TASK_PREFIX`）。
+ * （`server/core/runtime/protocol.ts` 的 `BgJobStatus` / `JOB_TASK_PREFIX`）。
  * 这里只转出，面板行与聊天卡片由此不会再各写一份词表。
  */
-import type { BgJobReason } from "../../packages/keel/src/bg-job-row.js";
-import type { BgJobStatus } from "../../packages/keel/src/protocol.js";
+import type { BgJobReason } from "../core/runtime/bg-job-row.js";
+import type { BgJobStatus } from "../core/runtime/protocol.js";
 
 export type BgTaskStatus = BgJobStatus;
 /** 终态原因的词表单源在投影层（`bg-job-row.ts`）：注册表只负责把它当**事实**落盘。 */
 export type BgTaskReason = BgJobReason;
 
-export { JOB_TASK_PREFIX } from "../../packages/keel/src/protocol.js";
+export { JOB_TASK_PREFIX } from "../core/runtime/protocol.js";
 
 /** running 之外都是终态；终态才写 `endTime`、才允许被清除。 */
 export function isTerminalStatus(status: BgTaskStatus): boolean {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import { UiDialogTable } from "../../packages/keel/src/domains/ui-bridge/dialogs.js";
-import { UiOverlayTable } from "../../packages/keel/src/domains/ui-bridge/overlays.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import { UiDialogTable } from "../../server/core/runtime/domains/ui-bridge/dialogs.js";
+import { UiOverlayTable } from "../../server/core/runtime/domains/ui-bridge/overlays.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 import { bridgeHarness, frames } from "../helpers/ui-bridge.js";
 
 describe("UI 桥：dialog 挂起表", () => {

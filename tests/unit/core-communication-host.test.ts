@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { conversationCommunication } from "../../packages/keel/src/conversation-communication.js";
-import { createCommunicationHost } from "../../packages/keel/src/app/communication-host.js";
+import { conversationCommunication } from "../../server/core/runtime/conversation-communication.js";
+import { createCommunicationHost } from "../../server/core/runtime/app/communication-host.js";
 
 /**
  * `communicate`（跨对话协作）的宿主边界。

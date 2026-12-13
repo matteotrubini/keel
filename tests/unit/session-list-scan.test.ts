@@ -322,3 +322,24 @@ describe("注入横幅不是会话标题（pi / pi-acp）", () => {
 		expect(inc!.info!.firstMessage).toBe("你好");
 	});
 });
+
+describe("scanSessionListInfo 的 editedAt（左栏排序用的用户创作时间）", () => {
+	const header = JSON.stringify({ type: "session", id: "s1", cwd: "/p", timestamp: "2026-01-02T03:04:05.000Z" });
+	const message = (role: string, timestamp: number) =>
+		JSON.stringify({ type: "message", timestamp: new Date(timestamp).toISOString(), message: { role, timestamp } });
+
+	it("只跟用户消息走：assistant / toolResult 只推进 modified", async () => {
+		const file = tmpFile(
+			[header, message("user", 1_000), message("assistant", 2_000), message("toolResult", 3_000)].join("\n") + "\n",
+		);
+		const info = (await scanSessionListInfo(file, 4_000))!.info!;
+		expect(info.modified.getTime()).toBe(3_000);
+		expect(info.editedAt).toBe(1_000);
+	});
+
+	it("没有用户消息时不给 editedAt（客户端回落到 modified），不编造时间", async () => {
+		const file = tmpFile([header, message("assistant", 2_000)].join("\n") + "\n");
+		const info = (await scanSessionListInfo(file, 4_000))!.info!;
+		expect(info.editedAt).toBeUndefined();
+	});
+});

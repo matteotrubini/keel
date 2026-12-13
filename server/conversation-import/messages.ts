@@ -1,5 +1,5 @@
 import type { UiContentBlock, UiMessage } from "../protocol.js";
-import { cleanTranscriptUserText } from "../../packages/keel/src/injected-prompt.js";
+import { cleanTranscriptUserText } from "../core/runtime/injected-prompt.js";
 import { stripAnsi } from "./jsonl.js";
 
 /** 单条工具结果文本上限：导入是「读历史」，没必要把整份 grep 输出塞进会话。 */
@@ -113,7 +113,7 @@ function decodeFileUri(value: unknown): string {
 export {
 	isInjectedPromptText as isInjectedUserText,
 	stripInjectedPromptPreamble as stripPromptPreamble,
-} from "../../packages/keel/src/injected-prompt.js";
+} from "../core/runtime/injected-prompt.js";
 
 /** 导入用的用户正文规整：去前导横幅、去注入消息、去首尾空白。 */
 export function cleanImportedUserText(text: string): string {

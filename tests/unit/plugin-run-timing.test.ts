@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PluginTurnTimer } from "../../packages/keel/src/plugin-run-timing.js";
-import type { PluginRunEvent } from "../../packages/keel/src/contracts/plugin.js";
+import { PluginTurnTimer } from "../../server/core/runtime/plugin-run-timing.js";
+import type { PluginRunEvent } from "../../server/core/runtime/contracts/plugin.js";
 
 describe("PluginTurnTimer", () => {
 	it("emits one first-token sample per model request and clears on end", () => {

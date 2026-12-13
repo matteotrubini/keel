@@ -1,5 +1,5 @@
 /**
- * 派单 brief 的单源（`packages/keel/src/delegation-brief.ts`）与 `conversation` 的接入点。
+ * 派单 brief 的单源（`server/core/runtime/delegation-brief.ts`）与 `conversation` 的接入点。
  * 覆盖三件事：六段校验（含「brief 必须点名模板」）、提示词渲染、以及不进 spawn 主路径。
  */
 import { describe, expect, it, vi } from "vitest";
@@ -7,8 +7,8 @@ import {
 	buildDelegationPrompt,
 	normalizeDelegationBrief,
 	validateDelegationBrief,
-} from "../../packages/keel/src/delegation-brief.js";
-import { makeSubagentTool, type SubagentSnapshot, type SubagentToolHost } from "../../packages/keel/src/subagents.js";
+} from "../../server/core/runtime/delegation-brief.js";
+import { makeSubagentTool, type SubagentSnapshot, type SubagentToolHost } from "../../server/core/runtime/subagents.js";
 import { testSettleWaiter } from "../helpers/subagent-settle.js";
 
 const BRIEF = {

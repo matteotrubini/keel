@@ -1,5 +1,5 @@
 import { ClientStateStore } from "./client-state.js";
-import type { SettingsStorePort } from "../packages/keel/src/contracts/settings-store.js";
+import type { SettingsStorePort } from "./core/runtime/contracts/settings-store.js";
 
 /**
  * 宿主侧设置存储适配器：`ClientStateStore` 就是 `client-state.json` 的唯一实现，

@@ -1,28 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { ClockPort, TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { ServerMessage } from "../../server/protocol.js";
+import type { ClockPort, TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { ServerMessage, UiMessage } from "../../server/protocol.js";
 import {
+	buildSnapshotProduct,
 	buildSnapshotState,
-	DELTA_ACTIVE_WINDOW_MS,
 	planSnapshot,
+	SnapshotChannel,
 	SnapshotPublisher,
 	SNAPSHOT_INTERVAL_MS,
-	STREAMING_SNAPSHOT_INTERVAL_MS,
 	type SnapshotPlan,
 	type SnapshotPlanInput,
-	type SnapshotReason,
-} from "../../packages/keel/src/domains/snapshots/index.js";
-import type { SnapshotEnvView } from "../../packages/keel/src/contracts/snapshot-view.js";
+	type SnapshotProduct,
+} from "../../server/core/runtime/domains/snapshots/index.js";
+import type { SnapshotDeliveryOptions, SnapshotEnvView } from "../../server/core/runtime/contracts/snapshot-view.js";
 
-const BASE: SnapshotPlanInput = {
-	lastEmit: { rev: 3, at: 10_000 },
-	rev: 4,
-	changed: true,
-	sameConversation: true,
-	streaming: false,
-	forceFull: false,
-	now: 10_100,
-};
+const BASE: SnapshotPlanInput = { lastRev: 3, rev: 4, changed: true, sameConversation: true, forceFull: false };
 
 function plan(overrides: Partial<SnapshotPlanInput> = {}): SnapshotPlan {
 	return planSnapshot({ ...BASE, ...overrides });
@@ -65,277 +57,259 @@ class FakeClock implements ClockPort {
 	}
 }
 
-class RecordingTransport implements TransportPort {
-	readonly frames: ServerMessage[] = [];
-	closed = false;
-
-	send(msg: ServerMessage): void {
-		this.frames.push(msg);
-	}
-
-	isClosed(): boolean {
-		return this.closed;
-	}
-}
-
-interface BuiltFrame {
-	kind: "full" | "delta";
-	conversationId: string;
-	rev: number;
-	reason: SnapshotReason;
-	baseRev?: number;
-}
-
-function harness(intervals?: { frameMs: number; streamingMs: number }) {
+/** 真闸：publisher → product → `SnapshotChannel` → 帧（全量 / 增量的判定只在闸里）。 */
+function harness(frameMs?: number, options: { gate?: boolean } = {}) {
 	const clock = new FakeClock();
-	const transport = new RecordingTransport();
-	const built: BuiltFrame[] = [];
+	const frames: ServerMessage[] = [];
+	const content = { messages: [] as UiMessage[], streaming: null as UiMessage | null, version: 1, cwd: "/work" };
+	let closed = false;
+	const channel = new SnapshotChannel();
+	const deliver = (msg: ServerMessage): void => void frames.push(msg);
+	const transport: TransportPort = { send: deliver, isClosed: () => closed };
+	if (options.gate !== false) {
+		transport.publishSnapshot = (product, o?: SnapshotDeliveryOptions) => void channel.push(product, deliver, o);
+	}
 	const publisher = new SnapshotPublisher({
 		clock,
 		transport,
-		intervals,
+		...(frameMs !== undefined ? { frameMs } : {}),
 		build: {
-			full: (frame) => {
-				built.push({ kind: "full", ...frame });
-				return { type: "notice", level: "info", text: `full:${frame.rev}` };
-			},
-			delta: (frame) => {
-				built.push({ kind: "delta", ...frame });
-				return { type: "notice", level: "info", text: `delta:${frame.rev}` };
+			product: (frame) => {
+				const light = {
+					clientId: "c1",
+					cwd: content.cwd,
+					conversationId: frame.conversationId,
+					sessionId: "s1",
+					rev: frame.rev,
+					version: content.version,
+					streamingMessage: content.streaming,
+					isStreaming: content.streaming !== null,
+					model: null,
+					thinkingLevel: "off",
+					availableThinkingLevels: [],
+					queue: { steering: [], followUp: [] },
+					tools: [],
+					piConfigured: true,
+					piAgentInstalled: true,
+					stats: {
+						totalMessages: content.messages.length,
+						tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+						cost: 0,
+						contextUsage: { tokens: null, contextWindow: 0, percent: null },
+					},
+				} as unknown as SnapshotProduct["light"];
+				return buildSnapshotProduct(light, content.messages);
 			},
 		},
 	});
-	return { clock, transport, built, publisher };
+	return {
+		clock,
+		transport,
+		frames,
+		publisher,
+		content,
+		close(): void {
+			closed = true;
+		},
+		setMessages(next: UiMessage[]): void {
+			content.messages = next;
+		},
+		setCwd(next: string): void {
+			content.cwd = next;
+		},
+		bumpVersion(): void {
+			content.version += 1;
+		},
+	};
 }
 
-describe("domains/snapshots · planSnapshot 决策", () => {
-	it("间隔已到且有变化 → 增量", () => {
-		expect(plan()).toEqual({ kind: "delta", rev: 4, reason: "interval" });
+function message(id: string, text = "x"): UiMessage {
+	return { id, role: "user", content: [{ type: "text", text }] };
+}
+
+describe("domains/snapshots · planSnapshot 决策（只看内容，不看时间）", () => {
+	it("有变化且纯追加 → 增量", () => {
+		expect(plan()).toEqual({ kind: "delta", rev: 4, reason: "appended" });
 	});
 
-	it("强制全量优先于一切（未变化 / 换对话 / 间隔为 0 也不行）", () => {
-		expect(plan({ forceFull: true, changed: false, sameConversation: false, now: 0 })).toEqual({
+	it("强制全量优先于一切（未变化 / 换对话也不行）", () => {
+		expect(plan({ forceFull: true, changed: false, sameConversation: false })).toEqual({
 			kind: "full",
 			rev: 4,
 			reason: "forced",
 		});
 	});
 
-	it("从未出帧（rev 为 0 或没有时间戳）→ 全量，不给增量", () => {
-		const noRev = plan({ lastEmit: { rev: 0, at: 10_000 } });
-		const noAt = plan({ lastEmit: { rev: 5, at: null } });
-		expect(noRev).toEqual({ kind: "full", rev: 4, reason: "no-baseline" });
-		expect(noAt).toEqual({ kind: "full", rev: 4, reason: "no-baseline" });
+	it("没有基线（rev 为 0）→ 全量，不给增量", () => {
+		expect(plan({ lastRev: 0 })).toEqual({ kind: "full", rev: 4, reason: "no-baseline" });
 	});
 
-	it("换对话必全量（即便内容变了、间隔也够）", () => {
+	it("换对话必全量（即便内容变了）", () => {
 		expect(plan({ sameConversation: false })).toEqual({ kind: "full", rev: 4, reason: "conversation-changed" });
 	});
 
-	it("未变化一律 skip，与间隔无关", () => {
-		expect(plan({ changed: false, now: 10_000_000 })).toEqual({ kind: "skip", rev: 4, reason: "unchanged" });
+	it("未变化一律 skip", () => {
+		expect(plan({ changed: false })).toEqual({ kind: "skip", rev: 4, reason: "unchanged" });
 	});
 
-	it("非流式且未到间隔 → skip（rev 只是候选，不提交）", () => {
-		expect(plan({ now: 10_000 + SNAPSHOT_INTERVAL_MS - 1 })).toEqual({
-			kind: "skip",
-			rev: 4,
-			reason: "too-soon",
-		});
-		expect(plan({ now: 10_000 + SNAPSHOT_INTERVAL_MS })).toEqual({ kind: "delta", rev: 4, reason: "interval" });
-	});
-
-	it("流式窗口内合并（已过常规间隔也不发）", () => {
-		expect(plan({ streaming: true, now: 10_300 })).toEqual({ kind: "skip", rev: 4, reason: "streaming-merged" });
-	});
-
-	it("流式窗口已过 → 增量", () => {
-		expect(plan({ streaming: true, now: 10_000 + STREAMING_SNAPSHOT_INTERVAL_MS })).toEqual({
-			kind: "delta",
-			rev: 4,
-			reason: "interval",
-		});
-		expect(plan({ streaming: true, now: 10_000 + STREAMING_SNAPSHOT_INTERVAL_MS - 1 })).toEqual({
-			kind: "skip",
-			rev: 4,
-			reason: "streaming-merged",
-		});
-	});
-
-	it("间隔参数由调用方注入（0 间隔不再合并）", () => {
-		const intervals = { frameMs: 0, streamingMs: 0 };
-		expect(plan({ intervals, now: 10_000 })).toEqual({ kind: "delta", rev: 4, reason: "interval" });
-		expect(plan({ intervals, streaming: true, now: 10_000 })).toEqual({ kind: "delta", rev: 4, reason: "interval" });
-		expect(plan({ intervals: { frameMs: 1_000, streamingMs: 5_000 }, now: 10_500 })).toEqual({
-			kind: "skip",
-			rev: 4,
-			reason: "too-soon",
-		});
-	});
-
-	it("纯函数：不读真实时间、不改入参、同参同果", () => {
-		const input: SnapshotPlanInput = { ...BASE, lastEmit: { rev: 3, at: 10_000 } };
+	it("纯函数：不改入参、同参同果（决策表里没有时钟）", () => {
+		const input: SnapshotPlanInput = { ...BASE };
 		const snapshot = JSON.stringify(input);
-		const first = planSnapshot(input);
-		const second = planSnapshot(input);
-		expect(first).toEqual(second);
+		expect(planSnapshot(input)).toEqual(planSnapshot(input));
 		expect(JSON.stringify(input)).toBe(snapshot);
-		// 时钟倒退（elapsed 为负）也只按参数判定，不会因为「未来」而放行。
-		expect(planSnapshot({ ...input, now: 9_000 })).toEqual({ kind: "skip", rev: 4, reason: "too-soon" });
 	});
 
-	it("间隔常量与老实现同口径", () => {
+	it("生产者默认合并间隔与老实现同口径", () => {
 		expect(SNAPSHOT_INTERVAL_MS).toBe(60);
-		expect(STREAMING_SNAPSHOT_INTERVAL_MS).toBe(2000);
-		expect(DELTA_ACTIVE_WINDOW_MS).toBe(1500);
 	});
 });
 
-describe("domains/snapshots · SnapshotPublisher 出帧闸门", () => {
+describe("domains/snapshots · SnapshotPublisher 出帧（判定在闸里，每 sink 一份基线）", () => {
 	it("第一次 flush 出全量帧，rev 从换对话那一次的版本号起", () => {
-		const { built, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		const planned = publisher.flush();
-		expect(planned).toEqual({ kind: "full", rev: 2, reason: "no-baseline" });
-		expect(built).toEqual([{ kind: "full", conversationId: "c1", rev: 2, reason: "no-baseline" }]);
-		expect(transport.frames).toEqual([{ type: "notice", level: "info", text: "full:2" }]);
-		expect(publisher.rev).toBe(2);
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		expect(h.publisher.flush()).toEqual({ rev: 2 });
+		expect(h.frames).toHaveLength(1);
+		expect(h.frames[0]?.type).toBe("snapshot");
+		expect((h.frames[0] as { state: { rev: number } }).state.rev).toBe(2);
+		expect(h.publisher.rev).toBe(2);
 	});
 
-	it("间隔到点后的第二次 flush 出增量，带 baseRev", () => {
-		const { built, clock, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.flush();
-		clock.advance(60);
-		const planned = publisher.flush();
-		expect(planned).toEqual({ kind: "delta", rev: 3, reason: "immediate" });
-		expect(built[1]).toEqual({ kind: "delta", conversationId: "c1", rev: 3, baseRev: 2, reason: "immediate" });
-		expect(transport.frames).toHaveLength(2);
-		expect(publisher.rev).toBe(3);
+	it("纯追加 → 增量，带本 sink 上一帧的 baseRev", () => {
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.setMessages([message("m1")]);
+		h.clock.advance(60);
+		expect(h.publisher.flush()).toEqual({ rev: 3 });
+		expect(h.frames.map((f) => f.type)).toEqual(["snapshot", "snapshot_delta"]);
+		expect(h.frames[1]).toMatchObject({ baseRev: 2, rev: 3, appended: [{ id: "m1" }] });
+		expect(h.publisher.rev).toBe(3);
 	});
 
 	it("未到间隔的显式 flush 也照发（间隔只服务于合并请求）", () => {
-		const { clock, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.flush();
-		clock.advance(10);
-		// 老实现 `flushSnapshot()` 是「清定时器 + 立刻出帧」，没有间隔闸；间隔闸只拦「顺便推一帧」。
-		expect(publisher.flush()).toEqual({ kind: "delta", rev: 3, reason: "immediate" });
-		expect(transport.frames).toHaveLength(2);
-		expect(publisher.rev).toBe(3);
+		const h = harness(500);
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.setMessages([message("m1")]);
+		h.clock.advance(499);
+		// 显式 flush 定义就是「现在就要一帧」（老实现 `flushSnapshot()` 立刻出帧）：撞上间隔被丢掉，
+		// 调用方就会以为已通知客户端、其实一帧没发（回滚 / 切会话 / 改设置都靠它）。
+		h.publisher.flush();
+		expect(h.frames).toHaveLength(2);
+		// 合并请求（`request()`）照旧受间隔约束：排一次定时出帧，不越闸。
+		h.publisher.request();
+		h.setMessages([message("m2")]);
+		expect(h.frames).toHaveLength(2);
+		h.clock.advance(500);
+		expect(h.frames).toHaveLength(3);
 	});
 
-	it("没有任何变化时 flush 也 skip", () => {
-		const { clock, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.flush();
-		clock.advance(1_000);
-		expect(publisher.flush({ changed: false })).toEqual({ kind: "skip", rev: 3, reason: "unchanged" });
-		expect(transport.frames).toHaveLength(1);
-		expect(publisher.rev).toBe(2);
+	it("内容没变 → 一帧不发（rev / version 不算内容）", () => {
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.clock.advance(1_000);
+		h.publisher.flush();
+		h.bumpVersion();
+		h.clock.advance(1_000);
+		h.publisher.flush();
+		expect(h.frames).toHaveLength(1);
+		// 跳过也消耗版本号（老实现 `snapRev` 同口径）：下一次真发帧的 rev 有间隙。
+		expect(h.publisher.rev).toBe(4);
+	});
+
+	it("工作区变了 → 照发（cwd 属于内容）", () => {
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.setCwd("/other");
+		h.clock.advance(1_000);
+		h.publisher.flush();
+		expect(h.frames.map((f) => f.type)).toEqual(["snapshot", "snapshot_delta"]);
 	});
 
 	it("连续 request 只排一个合并定时器，到点只出一帧", () => {
-		const { clock, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		expect(publisher.request()).toBe(true);
-		expect(publisher.request()).toBe(false);
-		expect(clock.pendingTimers).toBe(1);
-		expect(transport.frames).toHaveLength(0);
-		clock.advance(SNAPSHOT_INTERVAL_MS);
-		expect(clock.pendingTimers).toBe(0);
-		expect(transport.frames).toHaveLength(1);
-	});
-
-	it("request 在流式窗口内按流式间隔排队", () => {
-		const { clock, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.noteDelta();
-		publisher.request();
-		clock.advance(SNAPSHOT_INTERVAL_MS);
-		expect(transport.frames).toHaveLength(0);
-		clock.advance(STREAMING_SNAPSHOT_INTERVAL_MS - SNAPSHOT_INTERVAL_MS);
-		expect(transport.frames).toHaveLength(1);
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		expect(h.publisher.request()).toBe(true);
+		expect(h.publisher.request()).toBe(false);
+		expect(h.clock.pendingTimers).toBe(1);
+		expect(h.frames).toHaveLength(0);
+		h.clock.advance(SNAPSHOT_INTERVAL_MS);
+		expect(h.clock.pendingTimers).toBe(0);
+		expect(h.frames).toHaveLength(1);
 	});
 
 	it("flush 取消排队的合并帧，只立即发一次", () => {
-		const { clock, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.request();
-		expect(clock.pendingTimers).toBe(1);
-		publisher.flush();
-		expect(clock.cancelled).toBe(1);
-		expect(clock.pendingTimers).toBe(0);
-		expect(transport.frames).toHaveLength(1);
-		clock.advance(10_000);
-		expect(transport.frames).toHaveLength(1);
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.request();
+		expect(h.clock.pendingTimers).toBe(1);
+		h.publisher.flush();
+		expect(h.clock.cancelled).toBe(1);
+		expect(h.clock.pendingTimers).toBe(0);
+		expect(h.frames).toHaveLength(1);
+		h.clock.advance(10_000);
+		expect(h.frames).toHaveLength(1);
 	});
 
 	it("dispose 清空定时器与基线，之后一律不再发帧", () => {
-		const { clock, built, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.request();
-		publisher.dispose();
-		expect(publisher.isDisposed).toBe(true);
-		expect(clock.pendingTimers).toBe(0);
-		clock.advance(10_000);
-		expect(transport.frames).toHaveLength(0);
-		expect(built).toHaveLength(0);
-		expect(publisher.request()).toBe(false);
-		expect(publisher.flush()).toBeNull();
-		expect(publisher.forceFull()).toBeNull();
-		expect(transport.frames).toHaveLength(0);
-		expect(publisher.rev).toBe(0);
-		expect(publisher.conversationId).toBe("");
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.request();
+		h.publisher.dispose();
+		expect(h.publisher.isDisposed).toBe(true);
+		expect(h.clock.pendingTimers).toBe(0);
+		h.clock.advance(10_000);
+		expect(h.frames).toHaveLength(0);
+		expect(h.publisher.request()).toBe(false);
+		expect(h.publisher.flush()).toBeNull();
+		expect(h.publisher.forceFull()).toBeNull();
+		expect(h.frames).toHaveLength(0);
+		expect(h.publisher.rev).toBe(0);
+		expect(h.publisher.conversationId).toBe("");
 	});
 
-	it("forceFull 忽略间隔与未变化，直接发全量", () => {
-		const { built, publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		publisher.flush();
-		// 出帧序号按**尝试**推进（老实现 `snapRev`）：跳过的尝试也消耗一个 rev，所以帧号会有间隙。
-		expect(publisher.flush({ changed: false })).toEqual({ kind: "skip", rev: 3, reason: "unchanged" });
-		expect(publisher.forceFull()).toEqual({ kind: "full", rev: 4, reason: "forced" });
-		expect(built).toEqual([
-			{ kind: "full", conversationId: "c1", rev: 2, reason: "no-baseline" },
-			{ kind: "full", conversationId: "c1", rev: 4, reason: "forced" },
-		]);
-		expect(transport.frames).toHaveLength(2);
+	it("forceFull 忽略「未变化」，直接发全量", () => {
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.publisher.flush();
+		expect(h.frames).toHaveLength(1);
+		h.publisher.forceFull();
+		expect(h.frames.map((f) => f.type)).toEqual(["snapshot", "snapshot"]);
 	});
 
 	it("换对话后的下一帧必为全量", () => {
-		const { built, clock, publisher } = harness();
-		publisher.switchConversation("c1");
-		publisher.flush();
-		clock.advance(60);
-		publisher.switchConversation("c2");
-		expect(publisher.flush()).toEqual({ kind: "full", rev: 4, reason: "conversation-changed" });
-		expect(built[1]).toEqual({ kind: "full", conversationId: "c2", rev: 4, reason: "conversation-changed" });
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.clock.advance(60);
+		h.publisher.switchConversation("c2");
+		h.publisher.flush();
+		expect(h.frames.map((f) => f.type)).toEqual(["snapshot", "snapshot"]);
+		expect((h.frames[1] as { state: { conversationId: string } }).state.conversationId).toBe("c2");
 	});
 
 	it("通道已关时既不出帧也不推进 rev", () => {
-		const { publisher, transport } = harness();
-		publisher.switchConversation("c1");
-		transport.closed = true;
-		expect(publisher.flush()).toBeNull();
-		expect(publisher.forceFull()).toBeNull();
-		expect(transport.frames).toHaveLength(0);
-		expect(publisher.rev).toBe(0);
+		const h = harness();
+		h.publisher.switchConversation("c1");
+		h.close();
+		expect(h.publisher.flush()).toBeNull();
+		expect(h.publisher.forceFull()).toBeNull();
+		expect(h.frames).toHaveLength(0);
+		expect(h.publisher.rev).toBe(0);
 	});
 
-	it("间隔只约束合并请求：显式 flush 撞上间隔也照发", () => {
-		const { clock, publisher, transport } = harness({ frameMs: 500, streamingMs: 5_000 });
-		publisher.switchConversation("c1");
-		publisher.flush();
-		clock.advance(499);
-		// 显式 flush 定义就是「现在就要一帧」（老实现 `flushSnapshot()` 立刻出帧）：撞上间隔被丢掉，
-		// 调用方就会以为已通知客户端、其实一帧没发（回滚 / 切会话 / 改设置都靠它）。
-		expect(publisher.flush()).toEqual({ kind: "delta", rev: 3, reason: "immediate" });
-		expect(transport.frames).toHaveLength(2);
-		// 合并请求（`request()`）照旧受间隔约束：排一次定时出帧，不越闸。
-		publisher.request();
-		clock.advance(500);
-		expect(transport.frames).toHaveLength(3);
+	it("宿主没接闸（未实现 publishSnapshot）→ 退化为整包全量", () => {
+		const h = harness(undefined, { gate: false });
+		h.publisher.switchConversation("c1");
+		h.publisher.flush();
+		h.setMessages([message("m1")]);
+		h.clock.advance(60);
+		h.publisher.flush();
+		expect(h.frames.map((f) => f.type)).toEqual(["snapshot", "snapshot"]);
 	});
 });
 

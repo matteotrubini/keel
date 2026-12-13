@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { TurnCapableSession } from "../../packages/keel/src/contracts/session.js";
-import { feedTurn } from "../../packages/keel/src/domains/turns/feed.js";
-import { TurnRunner } from "../../packages/keel/src/domains/turns/index.js";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { TurnCapableSession } from "../../server/core/runtime/contracts/session.js";
+import { feedTurn } from "../../server/core/runtime/domains/turns/feed.js";
+import { TurnRunner } from "../../server/core/runtime/domains/turns/index.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
 
-vi.mock("../../packages/keel/src/domains/turns/feed.js", () => ({ feedSteer: vi.fn(), feedTurn: vi.fn() }));
+vi.mock("../../server/core/runtime/domains/turns/feed.js", () => ({ feedSteer: vi.fn(), feedTurn: vi.fn() }));
 
 const feedTurnMock = vi.mocked(feedTurn);
 

@@ -4,10 +4,10 @@ import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 const SDK = "@earendil-works/pi-coding-agent";
-const PREPARE = "../../packages/keel/src/transcript-prepare.js";
-const OPENER = "../../packages/keel/src/adapters/sdk/session-opener.js";
+const PREPARE = "../../server/core/runtime/transcript-prepare.js";
+const OPENER = "../../server/core/runtime/adapters/sdk/session-opener.js";
 
-type OpenerModule = typeof import("../../packages/keel/src/adapters/sdk/session-opener.js");
+type OpenerModule = typeof import("../../server/core/runtime/adapters/sdk/session-opener.js");
 
 interface FakeSession {
 	sessionFile?: string;

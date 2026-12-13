@@ -4,9 +4,9 @@
  *   跨 await 期间只认进函数时抓的原始 id；失败必须给双方各一条如实回执。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
-import type { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { executeTakeOverConversation, type TakeoverDeps } from "../../packages/keel/src/app/engine-takeover.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
+import type { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { executeTakeOverConversation, type TakeoverDeps } from "../../server/core/runtime/app/engine-takeover.js";
 
 const WORK = "/fake/work";
 

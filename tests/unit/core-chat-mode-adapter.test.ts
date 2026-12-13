@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { ChatModeState } from "../../packages/keel/src/domains/tools/index.js";
-import { chatModeTranscriptOf, withChatModeGates } from "../../packages/keel/src/adapters/sdk/chat-mode.js";
-import type { OpenedSession } from "../../packages/keel/src/adapters/sdk/session-opener.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import { ChatModeState } from "../../server/core/runtime/domains/tools/index.js";
+import { chatModeTranscriptOf, withChatModeGates } from "../../server/core/runtime/adapters/sdk/chat-mode.js";
+import type { OpenedSession } from "../../server/core/runtime/adapters/sdk/session-opener.js";
 import { createCoreChatModePort, type CoreChatModeSinks } from "../../server/core-chat-mode-adapter.js";
 import { readDelegateModeFromSession, readPlanModeFromSession } from "../../server/chat-mode-entries.js";
 

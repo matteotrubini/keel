@@ -112,7 +112,7 @@ describe("后台任务模块接线", () => {
 describe("旧 JobRegistry 已退役（统一到 server/bg-tasks/）", () => {
 	it("server/job-runner.ts 不存在，且全仓不再有人 import 它", () => {
 		expect(existsSync(join(ROOT, "server", "job-runner.ts"))).toBe(false);
-		const roots = ["server", "packages/keel/src", "web/src", "tests"].map((dir) => join(ROOT, dir));
+		const roots = ["server", "server/core/runtime", "web/src", "tests"].map((dir) => join(ROOT, dir));
 		const offenders: string[] = [];
 		const walk = (dir: string): void => {
 			let entries;
@@ -140,7 +140,7 @@ describe("旧 JobRegistry 已退役（统一到 server/bg-tasks/）", () => {
 	it("bash({background:true}) 与面板都走新注册表（同一份真值）", () => {
 		// 活的 bash 是内核的 guarded（旧的 `server/bash-tool.ts` 已删除）：它只认 `BackgroundPort`，
 		// 自己不起进程、也不认第二份注册表。
-		const guarded = readFileSync(join(ROOT, "packages/keel/src/adapters/tools/guarded.ts"), "utf8");
+		const guarded = readFileSync(join(ROOT, "server/core/runtime/adapters/tools/guarded.ts"), "utf8");
 		expect(guarded).toContain("bg.startJob(");
 		expect(guarded).toContain("bgJobRow(");
 		const service = readFileSync(join(ROOT, "server", "background-task-service.ts"), "utf8");

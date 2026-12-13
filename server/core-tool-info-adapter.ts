@@ -1,4 +1,4 @@
-import type { ToolInfoPort, ToolInfoRaw } from "../packages/keel/src/contracts/session.js";
+import type { ToolInfoPort, ToolInfoRaw } from "./core/runtime/contracts/session.js";
 import type { UiToolPromptOverride } from "./protocol.js";
 import { effectiveToolPrompt, toolPromptOverrideOf } from "./tool-prompt-overrides.js";
 import { normalizeToolInfo } from "./tool-info.js";

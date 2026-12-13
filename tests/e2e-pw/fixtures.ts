@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_COMPOSER_COMPLETE_PROMPT } from "../../packages/keel/src/composer-complete-settings.js";
+import { DEFAULT_COMPOSER_COMPLETE_PROMPT } from "../../server/core/runtime/composer-complete-settings.js";
 import { startMockLlmServer } from "../lib/mock-llm.mjs";
 import { freePort, portUp } from "../lib/port-utils.mjs";
 import { killTree } from "../lib/process-cleanup.mjs";
@@ -25,7 +25,7 @@ async function pickFreePort() {
 /**
  * 输入框「幽灵补全」（`web/src/features/composer/use-composer-complete.ts`，450ms 防抖）
  * 也会打同一个 `/chat/completions`。它的 system 提示词来自
- * `packages/keel/src/composer-complete-settings.ts` 的 `DEFAULT_COMPOSER_COMPLETE_PROMPT`。
+ * `server/core/runtime/composer-complete-settings.ts` 的 `DEFAULT_COMPOSER_COMPLETE_PROMPT`。
  *
  * 为什么 fixture 要在意它：mock LLM 的队列是 FIFO + `match` 命中即消费，补全请求若先到
  * （首屏慢时 `expect(sendBtn).toBeEnabled()` 会等过 450ms），就会把为真实对话准备的条目吃掉，

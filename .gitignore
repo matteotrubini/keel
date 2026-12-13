@@ -21,6 +21,8 @@ update_out.txt
 .worktrees/
 
 bin/ffmpeg/
+# 桌面随包的 bash（scripts/fetch-bash.mjs 预取，pin 在 scripts/bash-build.json）
+/bin/bash/
 /bin/desktop-codec/**/*.dll
 /bin/desktop-codec/**/build.json
 /bin/desktop-codec/**/relink/

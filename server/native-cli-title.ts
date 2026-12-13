@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { deriveNativeCliTitleFromInput } from "../packages/keel/src/domains/native-cli/title.js";
+import { deriveNativeCliTitleFromInput } from "./core/runtime/domains/native-cli/title.js";
 import { isDefaultNativeCliTitle } from "./native-cli.js";
 import { stripAnsi } from "./terminals.js";
 

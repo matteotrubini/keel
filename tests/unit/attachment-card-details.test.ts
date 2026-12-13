@@ -5,8 +5,8 @@ import { join } from "node:path";
 import {
 	attachmentCardDetails,
 	type AttachmentCardDetails,
-} from "../../packages/keel/src/contracts/attachment-cards.js";
-import { DEFAULT_CLIENT_SETTINGS } from "../../packages/keel/src/settings-schema.js";
+} from "../../server/core/runtime/contracts/attachment-cards.js";
+import { DEFAULT_CLIENT_SETTINGS } from "../../server/core/runtime/settings-schema.js";
 import { buildAttachmentMessages, type AttachmentContext } from "../../server/attachments.js";
 import { createDefaultCanvasGraph, saveCanvasGraph } from "../../server/canvas/canvas-store.js";
 import { createAttachmentUiMessages } from "../../server/universal/universal-attachments.js";

@@ -3,7 +3,7 @@ import { normalizeNativeCliInheritModel, type NativeCliInheritModel } from "./en
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import type { CompactionPatchHooks } from "../packages/keel/src/contracts/settings.js";
+import type { CompactionPatchHooks } from "./core/runtime/contracts/settings.js";
 import { mergeQuickAskSettings, normalizeQuickAskSettings, type QuickAskSettings } from "./quick-ask-settings.js";
 import { normalizeComposerCompleteSettings } from "./composer-complete-settings.js";
 import {

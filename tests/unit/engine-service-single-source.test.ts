@@ -34,9 +34,7 @@ function walk(dir: string, out: string[] = []): string[] {
 	return out;
 }
 
-const sources = ["server", "packages/keel/src", "web", "desktop", "browser", "extensions", "tests"].flatMap((dir) =>
-	walk(dir),
-);
+const sources = ["server", "web", "desktop", "browser", "extensions", "tests"].flatMap((dir) => walk(dir));
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 describe("引擎契约单源", () => {
@@ -63,7 +61,7 @@ describe("引擎契约单源", () => {
 
 	it("所有引擎都对 EngineService 显式表态（直接实现，或继承实现它的席位基类）", () => {
 		const engines: [string, string][] = [
-			["pi", "packages/keel/src/app/core-engine.ts"],
+			["pi", "server/core/runtime/app/core-engine.ts"],
 			["claude/codex", "server/universal/universal-service.ts"],
 			["durable", "server/durable/durable-agent-service.ts"],
 		];

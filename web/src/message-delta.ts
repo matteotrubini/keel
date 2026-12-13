@@ -40,6 +40,9 @@ export function applyMessageDelta<S extends MessageDeltaUiState>(ui: S, msg: Mes
 			: { id: msg.messageId, role: "assistant", content: [] };
 	const content = [...base.content];
 	const blockType = ame.type === "thinking_delta" ? "thinking" : "text";
+	// 没带 `contentIndex`（通用引擎就只发 `{type, delta}`）时按「末块」定位：上下文里的块装配规则与
+	// 服务端逐条同形（`onTextDelta`/`onThinkingDelta` 也是「末块同类型就追加、否则新起一块」），
+	// 所以 `content.length - 1` 就是服务端那个下标，不是猜。两边改装配规则时必须同时改。
 	const idx = ame.contentIndex ?? content.length - 1;
 	if (idx >= 0 && idx < content.length && content[idx].type === blockType) {
 		content[idx] =

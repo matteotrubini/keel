@@ -2,7 +2,7 @@ import type { PromptAttachment, AgentEngineCapabilities, SlashCommandInfo } from
 import { DEFAULT_UNIVERSAL_CAPABILITIES } from "../engine-capabilities.js";
 import { turnCostOf, type CostBasis, type TurnCostInput, type TurnCostResult } from "./turn-cost.js";
 import type { InternalMcpToolDef } from "./internal-mcp.js";
-import { THINKING_LEVELS } from "../../packages/keel/src/thinking-levels.js";
+import { THINKING_LEVELS } from "../core/runtime/thinking-levels.js";
 
 export interface AgentCapabilities {
 	supportsTreeFork?: boolean;
@@ -25,6 +25,12 @@ export interface AgentCapabilities {
 	 */
 	steerPreempts?: boolean;
 	mcpTransport?: "http" | "stdio" | "none";
+	/**
+	 * 引擎能**直接**收宿主工具（`setInternalTools`），不经 HTTP MCP。
+	 * 与 `mcpTransport: "http"` 互斥：两条通道同时开会给模型两份同名工具。
+	 * 注意：不能拿 `driver.setInternalTools` 是否存在当判据——基类的可选方法是真方法，永远存在。
+	 */
+	inProcessTools?: boolean;
 }
 
 /**
@@ -335,6 +341,16 @@ export abstract class BaseAgentDriver {
 	setThinkingLevel?(_level: string): void {}
 
 	setSystemPromptAppendix?(_appendix: string): void {}
+
+	/**
+	 * 计划模式开关（宿主 → 引擎的唯一通道）。
+	 *
+	 * 契约：引擎收到 `true` 后必须真的拦住写操作（拦不住就应不声明这个能力）；
+	 * `false` 必须完全恢复，不得残留半开状态。能力位 `planMode` 与这里是同一件事。
+	 */
+	setPlanMode?(_enabled: boolean): void {}
+
+	setDelegateMode?(_enabled: boolean): void {}
 
 	setInternalMcp?(_endpoint: InternalMcpEndpoint | null): void {}
 

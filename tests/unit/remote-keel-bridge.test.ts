@@ -4,14 +4,14 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { createGuardedBuiltinTools } from "../../packages/keel/src/adapters/tools/guarded.js";
-import { makePatchTool } from "../../packages/keel/src/adapters/tools/patch.js";
-import { openTurnSession } from "../../packages/keel/src/adapters/sdk/session-opener.js";
-import { resolveWorkspaceSessionDir } from "../../packages/keel/src/remote-workspace.js";
+import { createGuardedBuiltinTools } from "../../server/core/runtime/adapters/tools/guarded.js";
+import { makePatchTool } from "../../server/core/runtime/adapters/tools/patch.js";
+import { openTurnSession } from "../../server/core/runtime/adapters/sdk/session-opener.js";
+import { resolveWorkspaceSessionDir } from "../../server/core/runtime/remote-workspace.js";
 import { createRemoteSdkOperations, setGlobalRemoteSshService } from "../../server/remote-ssh-service.js";
 import { createCoreSettingsAdapter } from "../../server/core-settings-adapter.js";
 import { ClientStateStore } from "../../server/client-state.js";
-import { DEFAULT_CLIENT_SETTINGS } from "../../packages/keel/src/settings-schema.js";
+import { DEFAULT_CLIENT_SETTINGS } from "../../server/core/runtime/settings-schema.js";
 
 type Executable = ToolDefinition & { execute: (...args: unknown[]) => Promise<unknown> };
 

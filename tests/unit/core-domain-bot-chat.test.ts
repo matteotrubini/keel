@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { BotChatPort } from "../../packages/keel/src/contracts/bots.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
+import type { BotChatPort } from "../../server/core/runtime/contracts/bots.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
 import {
 	createBotChatHandlers,
 	pickBotChatConversation,
 	sameWorkspace,
 	type BotChatHandlers,
-} from "../../packages/keel/src/domains/bots/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/domains/bots/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 
 type Call = [name: string, ...args: unknown[]];
 type Notice = { level: string; text: string; textEn: string };

@@ -1,4 +1,4 @@
-import type { GoalPrefs } from "../packages/keel/src/contracts/goals.js";
+import type { GoalPrefs } from "./core/runtime/contracts/goals.js";
 import { goalRoundBudget, type GoalRoundCounters } from "./goal-run-rounds.js";
 import type { GoalHistoryEntry, GoalStatus } from "./protocol.js";
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { buildSnapshotState } from "../../packages/keel/src/domains/snapshots/index.js";
-import { PlanStore } from "../../packages/keel/src/domains/goals/index.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { ChatModePort } from "../../packages/keel/src/contracts/goals.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { buildSnapshotState } from "../../server/core/runtime/domains/snapshots/index.js";
+import { PlanStore } from "../../server/core/runtime/domains/goals/index.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { ChatModePort } from "../../server/core/runtime/contracts/goals.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 import { createFakeSettingsStore, type FakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 function makeRuntime(plans?: () => PlanStore | undefined): {
@@ -75,7 +75,7 @@ describe("目标 / 计划 / 委派 handler 的接线（B7）", () => {
 	});
 
 	it("装配处把同一份 PlanStore 交给运行时（漏接 = 生产里快照永远没有计划）", () => {
-		const assembly = readFileSync(join(__dirname, "../..", "packages/keel/src/app/client-assembly.ts"), "utf8");
+		const assembly = readFileSync(join(__dirname, "../..", "server/core/runtime/app/client-assembly.ts"), "utf8");
 		expect(assembly).toContain("const planStore = createPlanStoreFor(stateStore.dataDir)");
 		expect(assembly).toContain("plans: () => planStore");
 	});

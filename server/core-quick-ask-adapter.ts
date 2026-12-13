@@ -1,7 +1,7 @@
 import type {
 	QuickAskConversationReadInput,
 	QuickAskConversationReadPort,
-} from "../packages/keel/src/contracts/quick-ask.js";
+} from "./core/runtime/contracts/quick-ask.js";
 import {
 	captureQuickAskConversation,
 	readQuickAskHistoryConversation,

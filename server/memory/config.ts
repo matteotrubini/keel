@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { openVersionedDoc } from "../../packages/keel/src/versioned-doc.js";
+import { openVersionedDoc } from "../core/runtime/versioned-doc.js";
 import {
 	DEFAULT_LOCAL_EMBED_MODEL,
 	createLocalTransformersEmbeddingProvider,

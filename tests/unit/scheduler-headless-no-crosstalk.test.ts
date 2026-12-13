@@ -20,11 +20,11 @@ import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 const openTurnSession = vi.fn();
 
-vi.mock("../../packages/keel/src/adapters/sdk/index.js", () => ({
+vi.mock("../../server/core/runtime/adapters/sdk/index.js", () => ({
 	openTurnSession: (...args: unknown[]) => openTurnSession(...args),
 }));
 
-const { CoreEngine } = await import("../../packages/keel/src/app/core-engine.js");
+const { CoreEngine } = await import("../../server/core/runtime/app/core-engine.js");
 type Engine = InstanceType<typeof CoreEngine>;
 
 let root: string;
@@ -97,7 +97,7 @@ describe("定时任务无头执行不串台", () => {
 	it("连接期不续「最近一份转录」：报告不会写进同项目里别人的对话", async () => {
 		// 真实布局：连接期扫的是 SDK 的项目会话目录（`SessionManager.create(cwd).getSessionDir()`），
 		// 不是项目目录本身。种在项目根下等于没种——测不到 `openLeadingConversation` 那条路。
-		const { sessionDirOfBase } = await import("../../packages/keel/src/adapters/sdk/session-persist.js");
+		const { sessionDirOfBase } = await import("../../server/core/runtime/adapters/sdk/session-persist.js");
 		const victim = plantTranscript(sessionDirOfBase(root), "victim.jsonl", root);
 		const engine = createEngine();
 
@@ -164,7 +164,7 @@ describe("定时任务无头执行不串台", () => {
 	});
 
 	it("万一活动对话落在别的项目：fail-closed，不在那条对话里跑", async () => {
-		const { chatFromScheduler } = await import("../../packages/keel/src/app/engine-coordination.js");
+		const { chatFromScheduler } = await import("../../server/core/runtime/app/engine-coordination.js");
 		const prompt = vi.fn(async () => {});
 		const foreign = { id: "c-9", meta: { cwd: join(root, "elsewhere"), sessionFile: join(root, "elsewhere.jsonl") } };
 		const own = { id: "sched-job-3", meta: { cwd: root, sessionFile: undefined } };

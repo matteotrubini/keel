@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
-import { isPersistedSession, persistSessionFile } from "../../packages/keel/src/adapters/sdk/session-persist.js";
+import { isPersistedSession, persistSessionFile } from "../../server/core/runtime/adapters/sdk/session-persist.js";
 import {
 	createPersistConversationHandlers,
 	type SessionPersistPort,
-} from "../../packages/keel/src/domains/sessions/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/domains/sessions/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 
 function conversation(id = "c1"): Conversation {
 	return new Conversation({ id, clientId: "cl-1", cwd: "/w", title: "子任务", kind: "user", createdAt: 1 });

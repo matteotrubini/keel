@@ -1,18 +1,18 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
-import type { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import type { FrameSender } from "../../packages/keel/src/app/core-engine.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
+import type { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import type { FrameSender } from "../../server/core/runtime/app/core-engine.js";
 import {
 	findSessionOwner as findElsewhereOwner,
 	listExternalRunning,
-} from "../../packages/keel/src/app/engine-elsewhere.js";
+} from "../../server/core/runtime/app/engine-elsewhere.js";
 import {
 	findSessionOwner as findPortOwner,
 	findSessionOwnerWithClaims,
-} from "../../packages/keel/src/app/engine-coordination.js";
-import { findAdoptableOrphan } from "../../packages/keel/src/app/engine-orphans.js";
-import { TranscriptClaims } from "../../packages/keel/src/app/transcript-claims.js";
+} from "../../server/core/runtime/app/engine-coordination.js";
+import { findAdoptableOrphan } from "../../server/core/runtime/app/engine-orphans.js";
+import { TranscriptClaims } from "../../server/core/runtime/app/transcript-claims.js";
 
 const WORK = resolve("/fake/work");
 const HELD = resolve("/fake/work/sessions/held.jsonl");

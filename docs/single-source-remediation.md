@@ -10,7 +10,7 @@
 
 不算重复（豁免，别报也别改）：
 
-- `server/X.ts` 里 `export * from "../packages/keel/src/X.js"` 的纯 re-export shim；
+- `server/X.ts` 里 `export * from "../server/core/runtime/X.js"` 的纯 re-export shim；
 - 各引擎 driver 实现同一个**冻结端口**（`BaseAgentDriver` / `AgentEventSink` / `EngineService` 的签名）——那是端口，不是第二份业务实现；
 - `locales/*.json`、`web/src/i18n/messages/**` 词典；
 - `tests/**` 的替身与夹具；
@@ -29,18 +29,18 @@
 
 ## 三、P1：现在一致，但改一处必漏
 
-| #   | 能力                          | 多份实现                                                                                                                                                                                                                                                                                                                               | 漂移后果                                                                                           | 状态        |
-| --- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------- |
-| D1  | 时长格式化                    | 单源 `web/src/tool-time.ts:3`；`features/toolcall/toolcall-helpers.ts:14` 整段复制（同文件 `:3` 又 import 单源版并起别名），`ToolCallBlock.tsx:76` 把副本再导出                                                                                                                                                                        | 改单源不会改到工具卡；两套格式早晚不一致                                                           | ✅ 批次 D   |
-| D2  | 界面语言存储键                | `web/src/i18n.tsx:12` 与 `web/src/ui-locale.ts:5` 各写 `"pi-web-ui:lang"`（后者另有私有 `readSavedLocale`）                                                                                                                                                                                                                            | 换键/加版本前缀时口令页读不到语言，静默回落 `navigator.languages`                                  | ✅ 批次 D   |
-| D3  | 叠栈浮层 z-index              | 单源 `web/src/overlay-stack.ts:20` `OVERLAY_STACK_BASE = 100000`；仍写死：`Dropdown.tsx:332` 9999、`ModelPickerModal.tsx:54` 1200、`settings/SkillsTab.tsx:467` 1200                                                                                                                                                                   | 守卫只扫 CSS，扫不到 JSX 字面量 → 叠栈顺序已可能错                                                 | ✅ 批次 D   |
-| D4  | 子代理完成通知的辨识串        | 单源 `packages/keel/src/subagent-notices.ts:57` `SUBAGENT_NOTICE_HEADER`；`web/src/features/messages/message-helpers.tsx:129` 硬编码中文串 + 另造英文串；死格式化器 `server/subagent-notify.ts:50` 第三串                                                                                                                              | 渲染器一旦本地化，通知会被当成裸 user 消息（不折叠、不套样式、安静模式藏不掉）                     | ✅ 批次 D   |
-| E1  | 插件**代码目录**              | 单源 `server/plugin-paths.ts:23` `pluginCodeDir()`；直构 `join(dataDir,"plugins",id)`：`plugin-bundled.ts:13/62`、`plugin-updater.ts:40/79`、`plugin-installer.ts:66`，以及 `join(dataDir,"plugins")` 在 `plugin-updater.ts:281`、`dispatch-plugin-handlers.ts:445`                                                                    | 目录规则一改，物化/更新/安装/列举各走各的                                                          | ✅ 批次 E   |
-| E2  | bash 默认超时（模型可见文案） | 单源 `packages/keel/src/adapters/tools/bash-timeout.ts` `DEFAULT_BASH_TIMEOUT_SEC = 120`；文案里写死 `120`：`server/tool-prompts.ts:12`、`:17`                                                                                                                                                                                         | 改默认值后提示词对模型撒谎                                                                         | ✅ 批次 E   |
-| F   | 路径归一键                    | 单源 `packages/keel/src/projects-schema.ts:52`；本地副本 `app/connection-init.ts:218`（同名）、`app/session-delete.ts:32` `normalizeForCompare`、`domains/bots/refs.ts:27` 自制大小写比较                                                                                                                                              | SSH/盘符/尾斜杠在副本下比出不同键 → 会话去重、Bot 私聊复用、草稿共用、删转录保护各自漏判           | ✅ 批次 F   |
-| G1  | 上下文占用百分比              | `server/universal/universal-session.ts:1031`（`applyContextUsage`，注释自称唯一写法）vs `:1219`（`nextSnapshotState` 重算）                                                                                                                                                                                                            | 压缩/换窗口后「库里的百分比」与「帧里的百分比」可能不同                                            | ✅ 批次 G   |
-| G2  | 版本号比较                    | **8 份**：`server/update-check.ts:14`（只比 3 段数字，预发布被 `parseInt` 吃掉）、`server/plugin-updater.ts:156`（完整预发布序）、`server/sdk-origin.ts:143`、`desktop/runtime-manifest.ts:227`、`desktop/kernel-upgrade.ts:53`、`scripts/lib/npm-version.mjs:7`、`scripts/ensure-latest-engine.mjs:40`、`bin/lib/cli-upgrade.mjs:119` | `1.0.0-rc.1 → 1.0.0` 在插件更新判「有新版」、在 webui/引擎更新判「相等」→ 预发布版永远升不到正式版 | ✅ 批次 G   |
-| G3  | 出帧闸（★ 声明失真）          | AGENTS 标 ★ `server/snapshot-channel.ts`，但 `packages/keel/src/domains/snapshots/{publisher,snapshot-plan,content-key}.ts` 是另一套，`content-key.ts:14` 注释自认「与 server/snapshot-channel 逐字对齐」                                                                                                                              | 任一侧改内容键/截断口径 → 静默多推或少推帧                                                         | 延后（§五） |
+| #   | 能力                          | 多份实现                                                                                                                                                                                                                                                                                                                               | 漂移后果                                                                                           | 状态      |
+| --- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------- |
+| D1  | 时长格式化                    | 单源 `web/src/tool-time.ts:3`；`features/toolcall/toolcall-helpers.ts:14` 整段复制（同文件 `:3` 又 import 单源版并起别名），`ToolCallBlock.tsx:76` 把副本再导出                                                                                                                                                                        | 改单源不会改到工具卡；两套格式早晚不一致                                                           | ✅ 批次 D |
+| D2  | 界面语言存储键                | `web/src/i18n.tsx:12` 与 `web/src/ui-locale.ts:5` 各写 `"pi-web-ui:lang"`（后者另有私有 `readSavedLocale`）                                                                                                                                                                                                                            | 换键/加版本前缀时口令页读不到语言，静默回落 `navigator.languages`                                  | ✅ 批次 D |
+| D3  | 叠栈浮层 z-index              | 单源 `web/src/overlay-stack.ts:20` `OVERLAY_STACK_BASE = 100000`；仍写死：`Dropdown.tsx:332` 9999、`ModelPickerModal.tsx:54` 1200、`settings/SkillsTab.tsx:467` 1200                                                                                                                                                                   | 守卫只扫 CSS，扫不到 JSX 字面量 → 叠栈顺序已可能错                                                 | ✅ 批次 D |
+| D4  | 子代理完成通知的辨识串        | 单源 `server/core/runtime/subagent-notices.ts:57` `SUBAGENT_NOTICE_HEADER`；`web/src/features/messages/message-helpers.tsx:129` 硬编码中文串 + 另造英文串；死格式化器 `server/subagent-notify.ts:50` 第三串                                                                                                                            | 渲染器一旦本地化，通知会被当成裸 user 消息（不折叠、不套样式、安静模式藏不掉）                     | ✅ 批次 D |
+| E1  | 插件**代码目录**              | 单源 `server/plugin-paths.ts:23` `pluginCodeDir()`；直构 `join(dataDir,"plugins",id)`：`plugin-bundled.ts:13/62`、`plugin-updater.ts:40/79`、`plugin-installer.ts:66`，以及 `join(dataDir,"plugins")` 在 `plugin-updater.ts:281`、`dispatch-plugin-handlers.ts:445`                                                                    | 目录规则一改，物化/更新/安装/列举各走各的                                                          | ✅ 批次 E |
+| E2  | bash 默认超时（模型可见文案） | 单源 `server/core/runtime/adapters/tools/bash-timeout.ts` `DEFAULT_BASH_TIMEOUT_SEC = 120`；文案里写死 `120`：`server/tool-prompts.ts:12`、`:17`                                                                                                                                                                                       | 改默认值后提示词对模型撒谎                                                                         | ✅ 批次 E |
+| F   | 路径归一键                    | 单源 `server/core/runtime/projects-schema.ts:52`；本地副本 `app/connection-init.ts:218`（同名）、`app/session-delete.ts:32` `normalizeForCompare`、`domains/bots/refs.ts:27` 自制大小写比较                                                                                                                                            | SSH/盘符/尾斜杠在副本下比出不同键 → 会话去重、Bot 私聊复用、草稿共用、删转录保护各自漏判           | ✅ 批次 F |
+| G1  | 上下文占用百分比              | `server/universal/universal-session.ts:1031`（`applyContextUsage`，注释自称唯一写法）vs `:1219`（`nextSnapshotState` 重算）                                                                                                                                                                                                            | 压缩/换窗口后「库里的百分比」与「帧里的百分比」可能不同                                            | ✅ 批次 G |
+| G2  | 版本号比较                    | **8 份**：`server/update-check.ts:14`（只比 3 段数字，预发布被 `parseInt` 吃掉）、`server/plugin-updater.ts:156`（完整预发布序）、`server/sdk-origin.ts:143`、`desktop/runtime-manifest.ts:227`、`desktop/kernel-upgrade.ts:53`、`scripts/lib/npm-version.mjs:7`、`scripts/ensure-latest-engine.mjs:40`、`bin/lib/cli-upgrade.mjs:119` | `1.0.0-rc.1 → 1.0.0` 在插件更新判「有新版」、在 webui/引擎更新判「相等」→ 预发布版永远升不到正式版 | ✅ 批次 G |
+| G3  | 出帧闸（★ 声明失真）          | AGENTS 标 ★ `server/snapshot-channel.ts`，但 `server/core/runtime/domains/snapshots/{publisher,snapshot-plan,content-key}.ts` 是另一套，`content-key.ts:14` 注释自认「与 server/snapshot-channel 逐字对齐」                                                                                                                            | 任一侧改内容键/截断口径 → 静默多推或少推帧                                                         | ✅ 批次 O |
 
 ## 四、P2：冗余与待核（证据在，未逐行比对）
 
@@ -49,7 +49,7 @@
 | P1  | 思考档位词表（8 份）                | `server/universal/driver-base.ts:232`、`universal-session.ts:367/724/1253`、`durable/durable-models.ts` ×4；keel 侧已有 `THINKING_LEVELS`（`subagent-templates.ts:8`）                 |
 | P2  | 图片扩展名 → MIME（3 份）           | `server/attachments.ts:111`、`server/text-sniff.ts:182`、`server/index.ts:1223`（pptx 媒体接口）                                                                                       |
 | P3  | 工作区遍历排除名单（4 份）          | `server/files-service.ts:139`（`IGNORED_ENTRIES`）、`:708`（watcher 只认两项）、`:1599`（`IGNORED_ENTRIES_WIN`）、`:1678`（远程 `find -prune`）                                        |
-| P4  | 延迟加载划分                        | `packages/keel/src/tool-catalog.ts:506` 自注「单源」，`lazyLoadingDisabledTools` 之外的调用方未全部走它                                                                                |
+| P4  | 延迟加载划分                        | `server/core/runtime/tool-catalog.ts:506` 自注「单源」，`lazyLoadingDisabledTools` 之外的调用方未全部走它                                                                              |
 | P5  | HTTP 失败回执                       | `web/src/api-client.ts` 的 `readApiFailure`；手写兜底在 `GroupRouterSettings.tsx:47`、`GroupWorkItems.tsx:78`、`GroupBotPresets.tsx:16`、`LocaleModal.tsx:17/37/57`、`quick-ask.ts:96` |
 | P6  | 剪贴板                              | `web/src` 十余处直调 `navigator.clipboard`，`DevicePanel` / `GroupWebhooks` 各自写了 `copyText`                                                                                        |
 | P7  | 画布主题色兜底                      | `web/src/styles.css:547` `--accent: #8b5cf6`，但 `CanvasNodeCard.tsx:417-419`、`CanvasTypes.ts:22-23`、`CanvasSvgEdges.tsx:87/215` 写死另一支紫 `#a855f7`                              |
@@ -61,8 +61,7 @@
 
 这几处是**架构层**的重复，改法要求先定归属层（谁拥有这份能力、谁能 import 谁），不适合混在小修里：
 
-1. **出帧闸两套**（内容键 ✅ 批次 J、**决策表 ✅ 批次 N**；只剩帧组装各自一份，理由见下）：`server/snapshot-channel.ts`（通用引擎 + `server/snapshot-sinks.ts`）与 `packages/keel/src/domains/snapshots/*`（pi 引擎）。
-   同一份内容键/闸逻辑在两处维护，注释里已自认「逐字对齐」。归一需要把「内容键 + 折扣规则」下沉到 `packages/keel/src/contracts/`（server 与 kernel 都能 import 的最底层），两侧只保留各自的入队/触发。
+1. **出帧闸两套**（✅ 已收口，见 §六 批次 O）：内容键 ✅ 批次 J、决策表 ✅ 批次 N，最后把**闸本体 + 帧组装 + 每 sink 基线**并入 `server/core/runtime/domains/snapshots/channel.ts`；`server/snapshot-channel.ts` / `server/snapshot-sinks.ts` 只剩 re-export。pi 与通用引擎现在走同一份 `SnapshotSinkSet`。
 2. **`universal` / `durable` 席位脚手架**（✅ 已收口，见 §六 批次 H）：`server/universal/universal-service.ts`（301 行）与 `server/durable/durable-agent-service.ts`（260 行）方法名与顺序几乎逐行相同，且**已经分叉**：
    - `detach(clientId, send?)`：universal 无 `send` 时 `dispose()` + 摘除；durable 永不清理（幽灵席位）；
    - `applyPluginMarkers()`：durable 是空实现（`durable-agent-service.ts:246`），插件标记变更后不 `pushSettings()`。
@@ -75,7 +74,7 @@
 
 ### 批次 A：设置项缺省值（P0）✅
 
-- 单源：`packages/keel/src/settings-normalize.ts`（它本来就是「归一化 + 缺省值」的主场，几乎所有读路径已经走它）。
+- 单源：`server/core/runtime/settings-normalize.ts`（它本来就是「归一化 + 缺省值」的主场，几乎所有读路径已经走它）。
 - 改动：`settings-schema.ts` 的 `DEFAULT_DARK_MINIMAL_SETTINGS` 改为引用 `DEFAULT_CODEMODE_MODE` / `DEFAULT_CODEMODE_INLINE_BUDGET` / `DEFAULT_KEEP_RECENT_MESSAGES` / `DEFAULT_SKILLS_*` / `DEFAULT_RETRY_MAX_ATTEMPTS` / `defaultSubagentAutoWakeMaxTurns()`。
 - ⚠️ 行为变化：**新建**客户端的模型报错重试 3 → 6（与既有归一化路径一致；老配置不受影响）；`KEEL_SUBAGENT_AUTO_WAKE_MAX_TURNS` 对新建客户端开始生效（之前被裸字面量 `5` 盖掉）。
 - 守卫：`tests/unit/settings-defaults-single-source.test.ts`。
@@ -109,14 +108,14 @@
 ### 批次 F：路径归一键（P1）✅
 
 - 删 `app/connection-init.ts` 的同名本地 `normalizePathKey`、`app/session-delete.ts` 的 `normalizeForCompare`、`domains/bots/refs.ts` 的 `sameWorkspace` 自制比较，全部改引 `projects-schema.normalizePathKey`（顺带获得 `ssh://` 与盘符尾斜杠的归一）。
-- 守卫：`tests/unit/path-key-single-source.test.ts`（`packages/keel/src` 下只许有一个定义）。
+- 守卫：`tests/unit/path-key-single-source.test.ts`（`server/core/runtime` 下只许有一个定义）。
 
 ### 批次 G：上下文百分比 + 版本比较（P1）✅
 
 #### G1 上下文占用百分比
 
-- 单源：新增 `packages/keel/src/context-usage-percent.ts` 的 `contextUsagePercent(tokens, contextWindow)`（取整 + 夹 0..100，拿不到就 `null`）+ `ContextWindowSource` 类型。
-- 改动：`packages/keel/src/adapters/sdk/session-stats.ts`（pi 侧原本是**不取整、不夹 100** 的 `(tokens / window) * 100`）、`server/universal/universal-session.ts` 的 `applyContextUsage` 与 `nextSnapshotState`；`contextWindowSource` 现在只在 `applyContextUsage` 落一次（出帧只把窗口换成当前模型的窗口，来源读已存值）。
+- 单源：新增 `server/core/runtime/context-usage-percent.ts` 的 `contextUsagePercent(tokens, contextWindow)`（取整 + 夹 0..100，拿不到就 `null`）+ `ContextWindowSource` 类型。
+- 改动：`server/core/runtime/adapters/sdk/session-stats.ts`（pi 侧原本是**不取整、不夹 100** 的 `(tokens / window) * 100`）、`server/universal/universal-session.ts` 的 `applyContextUsage` 与 `nextSnapshotState`；`contextWindowSource` 现在只在 `applyContextUsage` 落一次（出帧只把窗口换成当前模型的窗口，来源读已存值）。
 - ⚠️ 行为变化：pi 引擎底栏的上下文百分比从「可能带小数/超过 100%」变成「整数且封顶 100」，与通用引擎、与前端自身取整一致。
 - 不做：客户端 `ContextUsage.tsx` / `BarStatusItems.tsx` 自己算百分比是**另一条不变量**（分母是「软上限与窗口取小」），不并。
 - 守卫：`tests/unit/context-usage-single-source.test.ts`。
@@ -139,7 +138,7 @@
 
 ### 踩到的边界（留给后来人）
 
-- 新模块命名会撞 `tests/unit/keel-package.test.ts`：`packages/keel/src/<x>.ts` 若在 `server/<x>.ts` 已有真实现，会被判成「两套实现」。所以百分比模块最终叫 `context-usage-percent.ts`（`server/context-usage.ts` 是**上下文 token 估算**，另一件事，别合并）。
+- 新模块命名会撞 `tests/unit/keel-package.test.ts`：`server/core/runtime/<x>.ts` 若在 `server/<x>.ts` 已有真实现，会被判成「两套实现」。所以百分比模块最终叫 `context-usage-percent.ts`（`server/context-usage.ts` 是**上下文 token 估算**，另一件事，别合并）。
 - `bin`/`scripts` 是纯 .mjs，**不能直接 import TS**：新共享件必须登记到 `scripts/lib/bin-mirrors.mjs`，再 `npm run build:server && npm run gen:bin-mirrors` 生成镜像件；改单源后忘了重新生成，`bin-mirror` 守卫会红（这正是它存在的意义）。
 
 ### 批次 H：引擎席位脚手架（结构性 P0）✅
@@ -166,7 +165,7 @@
 
 #### I1 思考档位词表（12 份 → 1）
 
-- 单源：新增 `packages/keel/src/thinking-levels.ts`（`THINKING_LEVELS` / `ThinkingLevel` / `isThinkingLevel`）；`packages/keel/src/subagent-templates.ts` 改为再导（旧 import 面不变）。
+- 单源：新增 `server/core/runtime/thinking-levels.ts`（`THINKING_LEVELS` / `ThinkingLevel` / `isThinkingLevel`）；`server/core/runtime/subagent-templates.ts` 改为再导（旧 import 面不变）。
 - 改动：`server/universal/driver-base.ts`、`drivers/agy.ts`（`THINKING_ORDER`）、`universal-session.ts`（收窄顺序 + 两处 fallback）、`server/durable/durable-models.ts`（4 处）、`server/model-admin.ts`（删本地词表与 `ThinkingLevel` 别名）、`server/slash-commands.ts`、`server/device-center/group-router-runtime.ts`（改 `isThinkingLevel`）、`web/src/thinking-levels.ts`（`THINKING_VALUES` 再导）、画布两处 `availableThinkingLevels`。
 - **不动**：Bot 草案（6 档）、模型管理默认（5 档）、quick-ask（6 档）、群组路由校验（6 档）这些**子集**——它们是刻意的产品选择，不是同一份词表。
 - 守卫：`tests/unit/thinking-levels-single-source.test.ts`（全量 7 档只许出现在单源；子集不误报）。
@@ -190,9 +189,9 @@
 
 ### 批次 J：出帧内容键（结构性，leaf 部分）✅
 
-- 单源：`packages/keel/src/domains/snapshots/content-key.ts` 新增 `snapshotContentKey(state)`（剔 `messages` / `rev` / `version` 后序列化）与 `sameIdSequence(a, b)`；`buildKey` 改为调它们（不再自己拼）。
+- 单源：`server/core/runtime/domains/snapshots/content-key.ts` 新增 `snapshotContentKey(state)`（剔 `messages` / `rev` / `version` 后序列化）与 `sameIdSequence(a, b)`；`buildKey` 改为调它们（不再自己拼）。
 - 改动：`server/snapshot-channel.ts` 删掉本地 `snapshotContentKey` 与 `sameIds`，改为 **import keel 的那两个函数 + 同名再导**（`snapshot-sinks.ts` / `universal-session.ts` 的 import 面不变）；闸的判定逻辑一字未改。
-- **闸本身仍是两处**：`server/snapshot-channel.ts`（通用引擎，每 sink 一份基线）与 `packages/keel/src/domains/snapshots/{publisher,snapshot-plan,builders}.ts`（pi 引擎，内核树里的同形闸）——它们的合并要先定「基线归谁」，属于独立设计，不在本轮。既有守卫 `snapshot-channel-single-source.test.ts` 已把这份清单钉成「只许变短」。
+- **闸本身仍是两处**：`server/snapshot-channel.ts`（通用引擎，每 sink 一份基线）与 `server/core/runtime/domains/snapshots/{publisher,snapshot-plan,builders}.ts`（pi 引擎，内核树里的同形闸）——它们的合并要先定「基线归谁」，属于独立设计，不在本轮。既有守卫 `snapshot-channel-single-source.test.ts` 已把这份清单钉成「只许变短」。
 - 守卫：`tests/unit/snapshot-content-key-single-source.test.ts`（**函数引用相等**——闸导出的就是内核那个函数；口径语义：rev/version/messages 不参与、其他字段变则键变；身份序列全等判定）。
 
 ### 批次 I / J 验证
@@ -238,7 +237,7 @@
 
 #### L1 延迟加载划分
 
-- 单源：`packages/keel/src/tool-catalog.ts` 的 `partitionLazyTools`（常驻 / 待延迟 / 已延迟加载）。
+- 单源：`server/core/runtime/tool-catalog.ts` 的 `partitionLazyTools`（常驻 / 待延迟 / 已延迟加载）。
 - 改法：`pendingLazyToolNames`（`domains/tools/lazy-load.ts`，`load_tools` 目录）与 `lazyLoadingDisabledTools`（门控禁用名单）都改成它的**薄适配**：
   - `pendingLazyToolNames` 仍多一步「已激活的不再列」——那是过渡态（有转录但 loaded 集合还没跟上）的真实语义，写在函数注释里；
   - `lazyLoadingDisabledTools` 不再自己算 `all - keep`，`core` 入参现在**真的生效**（`isNeverLazyTool(name, core)` 之前忽略了这个参数，属顺带修的隐患）。
@@ -270,7 +269,7 @@
 ### 批次 M：死代码链清理（P8）✅
 
 - 删除（共 2,363 行，全部 0 生产 import；孤立集合用反向依赖扫描确认无级联）：
-  - `server/subagent-notify.ts`（旧版通知格式化器，早已被 `packages/keel/src/subagent-notices.ts` 取代）
+  - `server/subagent-notify.ts`（旧版通知格式化器，早已被 `server/core/runtime/subagent-notices.ts` 取代）
   - `server/subagent-helpers.ts`（旧引擎的子代理快照/配额帮手，仅被上面那个引用）
   - `server/conversation-identity.ts`（旧 `exec-` 身份方案；现役快照根本不写 `executionId`）
   - `server/goal-service.ts`（旧目标循环 1,892 行；活实现是 `goal-run-rounds.ts` + `core-goal-run-adapter.ts` + `domains/goals/`）
@@ -307,7 +306,25 @@ P0 / P1 / P2 / 结构性内容键 / 席位脚手架 / 死代码链全部收口�
 ### 清单完成
 
 P0 / P1 / P2 / 结构性（席位脚手架、出帧内容键、**出帧决策表**）/ 死代码链——全部收口。
-后续若要继续推进，只剩「帧组装合并」（收益低、风险高，本文已写明不做的理由）与等待 CI 跑绿后提交。
+后续若要继续推进，只剩等待 CI 跑绿后提交。（批次 O 补上了当时列为「不做」的帧组装合并——理由与该判断已被推翻，见上文。）
+
+### 批次 O：出帧闸合并（结构性，G3 遗留项）✅
+
+**做了什么**：把「谁来判全量 / 增量」这件事从**引擎里**挪到**宿主里**，两个引擎共用同一份实体。
+
+- 实体下沉：`server/core/runtime/domains/snapshots/channel.ts` —— `SnapshotChannel`（每 sink 一份基线 + 交付回执）、`SnapshotSinkSet`（扇出叶子）、`buildSnapshotProduct`、`fullSnapshotFrame`。必须在核心里：pi 的宿主 `CoreEngine` 也在内核，闸留在 `server/` 就只能给通用引擎用。
+- 生产者只产内容：`SnapshotPublisher` 从 209 行收到 151 行（只留 rev + 合并节流），交出去的口子是 `TransportPort.publishSnapshot()`；`createSnapshotBuilders` → `createSnapshotProductBuilder`（产品 = `light` + `messages`）。
+- 宿主按 sink 出帧：`app/snapshot-host.ts` 的 `SnapshotHost`（一个客户端运行时一份，随运行时销毁）。`respondWithSnapshot(send)` 真正只答那条连接。
+
+**为什么这不是「合并收益低风险高」**：pi 侧的闸原先长在引擎里，引擎不知道这个客户端开了几个 tab，基线只能到客户端级——于是「落后的一方向来收不到该补的帧」这条 pathology 只是换了个作用域又出现一次；而且 `TransportPort.send()` 没有返回值，背压丢帧会被当作已送达。合并之后，pi 也会发 `snapshot_delta`（流式期只传 `light` 里的 `streamingMessage`，不再每 60ms 重发整个消息窗口）。
+
+**顺带删掉的死分支**：`noteDelta()` 全仓没有调用方 → `STREAMING_SNAPSHOT_INTERVAL_MS(2s)` 与 `reason:"streaming-merged"` 不可达；再往下查发现`planSnapshot` 的整道间隔闸也没有调用方（唯一调用方恒传 `immediate:true`/`now:0`）。决策表现在**只看内容不看时间**（`snapshot-plan.ts` 86 → 45 行），节流与合并只在生产者一处。对 pi 来说 60ms 才是对的节奏——帧已经是增量了，2s 合并会让文字两秒一跳。
+
+### 批次 O 验证
+
+- `npm run typecheck`：server / web / tests 本次改动零错误。
+- 定向：`snapshot-channel`（新增 `SnapshotHost` 扇出 / 定向出帧 2 条）、`snapshot-channel-single-source`（GATE 表改成实体路径 + 新增「pi 宿主也走同一份叶子」）、`snapshot-gate-decision-single-source`、`snapshot-content-key-single-source`、`core-domain-snapshots(+-since)`、`core-boundaries`（`core-engine.ts` 597 行）、`core-engine-connect`（新增「pi 纯追加发 `snapshot_delta` 且不重发消息窗口」）、`core-app-client-runtime` / `scheduled-conversation-open`（旁观观众也过闸）/ `universal-stream-consistency` 等 **25 文件 354 条 + 13 文件 165 条**全绿。
+- 全量 `npx vitest run`：16122 passed；失败集中在并行的另一条改动线（`handoff_conversation` 未重新生成 `dispatch-surface.ts`、`universal-session.ts` 行数棘轮、`drivers/agy.ts` 已删）与本机 Windows 的 `rmSync EPERM` 清理失败，均与出帧路径无关。
 
 ## 七、复核命令
 

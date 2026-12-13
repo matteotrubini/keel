@@ -3,8 +3,8 @@ import {
 	applyBotToolGate,
 	botToolGateHostOf,
 	type BotToolGateHost,
-} from "../../packages/keel/src/domains/tools/index.js";
-import type { BotToolFace } from "../../packages/keel/src/contracts/bots.js";
+} from "../../server/core/runtime/domains/tools/index.js";
+import type { BotToolFace } from "../../server/core/runtime/contracts/bots.js";
 
 /** 假会话的活动集：`getAllTools` 返回注册表，`setActiveToolsByName` 记下最后一次写入。 */
 function fakeHost(names: string[]): BotToolGateHost & { written: () => string[] | undefined } {

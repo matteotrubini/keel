@@ -3,12 +3,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { isShim } from "../helpers/guard-roots.js";
-import { createCompactedMessagesHandlers } from "../../packages/keel/src/domains/sessions/index.js";
+import { createCompactedMessagesHandlers } from "../../server/core/runtime/domains/sessions/index.js";
 import type {
 	SessionEntryLike,
 	SessionManagerLike,
-} from "../../packages/keel/src/domains/sessions/compacted-history.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/domains/sessions/compacted-history.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 import type { AgentMessage } from "../../server/serialize.js";
 
@@ -116,14 +116,14 @@ describe("domains/sessions · 压缩历史是单源（搬家不留第二套）",
 	it("老的 server/compacted-history.ts 只剩 re-export shim", () => {
 		const source = readFileSync(join(root, "server", "compacted-history.ts"), "utf8");
 		expect(isShim(source)).toBe(true);
-		expect(source).toContain('"../packages/keel/src/domains/sessions/compacted-history.js"');
+		expect(source).toContain('"./core/runtime/domains/sessions/compacted-history.js"');
 	});
 
 	it("keel 那份是真实现（shim 不成立），且老位置引到的就是它", async () => {
-		const keelPath = join(root, "packages", "keel", "src", "domains", "sessions", "compacted-history.ts");
+		const keelPath = join(root, "server", "core", "runtime", "domains", "sessions", "compacted-history.ts");
 		expect(isShim(readFileSync(keelPath, "utf8"))).toBe(false);
 		const legacy = await import("../../server/compacted-history.js");
-		const keel = await import("../../packages/keel/src/domains/sessions/compacted-history.js");
+		const keel = await import("../../server/core/runtime/domains/sessions/compacted-history.js");
 		// 同一个函数对象 = 老位置真的在转引，不是各有一份实现。
 		expect(legacy.getCompactedMessages).toBe(keel.getCompactedMessages);
 		expect(legacy.walkAncestors).toBe(keel.walkAncestors);

@@ -1,5 +1,5 @@
 import { readTextQuote } from "../../server/text-quote.js";
-import type { AttachmentCardDetails } from "../../packages/keel/src/contracts/attachment-cards.js";
+import type { AttachmentCardDetails } from "../../server/core/runtime/contracts/attachment-cards.js";
 import { attachmentKind } from "./attachment-card";
 
 export interface EditPromptAttachment {

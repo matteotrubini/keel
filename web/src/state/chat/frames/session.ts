@@ -99,7 +99,8 @@ export const sessionFrames: FrameHandlerMap = {
 	snapshot: (ctx, msg) => {
 		const { chatApi, dispatch, lastDeltaSeqRef, pendingCwdRef, pendingNewChatPromoteRef, syncPendingQuestion } = ctx;
 		ctx.setSyncActiveId(msg.state.conversationId);
-		lastDeltaSeqRef.current = new Map();
+		// 只作废**这条对话**的 seq 账：多对话并发时，B 的全量帧不该抹掉 A 的缺口检测。
+		lastDeltaSeqRef.current.delete(msg.state.conversationId);
 		pendingCwdRef.current = settleIntent(pendingCwdRef.current, {
 			kind: "snapshot",
 			cwd: msg.state.cwd,

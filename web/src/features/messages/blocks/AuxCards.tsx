@@ -19,7 +19,7 @@ import { HostIcon } from "../../../host-icon";
 import { useT } from "../../../i18n";
 import { openImageLightbox } from "../../../image-lightbox-bridge";
 import type { SkillBlock } from "../../../skill-block";
-import type { AttachmentCardDetails } from "../../../../../packages/keel/src/contracts/attachment-cards.js";
+import type { AttachmentCardDetails } from "../../../../../server/core/runtime/contracts/attachment-cards.js";
 import { attachmentCardView, openablePath } from "../../../attachment-card";
 import type { UiMessage } from "../../../types";
 import { useCopyFeedback } from "../../../use-copy-feedback";

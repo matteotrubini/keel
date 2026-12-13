@@ -79,6 +79,56 @@ function findAccentWhiteViolations(text: string): string[] {
 	return bad;
 }
 
+/** 反色前景令牌 → 允许的实底令牌：`--on-x` 只能落在 `--x` 上，`--accent-contrast` 只能落在强调色上。 */
+function allowedBackgrounds(fgToken: string): RegExp | null {
+	const on = /^--on-([a-z0-9-]+)$/.exec(fgToken);
+	if (on) return new RegExp(`var\\(--${on[1]}\\b`);
+	if (fgToken === "--button-primary-hover-fg") return /var\(--button-primary-hover-bg\b|var\(--button-primary-bg\b/;
+	if (fgToken === "--accent-contrast" || fgToken === "--button-primary-fg") {
+		return /var\(--accent\b|var\(--button-primary-bg\b/;
+	}
+	return null;
+}
+
+/**
+ * 派生规则（`.form > .btn.primary`、`.btn.primary:hover` 这类）只改背景不改前景时，
+ * 前景会继续继承基类的反色令牌 —— 底色一旦被换成面板色就是「深底深字」。
+ * 判「派生」按选择器分词边界匹配：`.a-b` 不算 `.a` 的派生。
+ */
+function isDerivedSelector(candidate: string, base: string): boolean {
+	if (candidate === base) return false;
+	const esc = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(`(^|[\\s>+~])${esc}(?=$|[\\s>+~:.\\[]|::)`).test(candidate);
+}
+
+function findDerivedBackgroundDrift(text: string): string[] {
+	const blocks = [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+		sels: m[1]!
+			.replace(/\s+/g, " ")
+			.trim()
+			.split(",")
+			.map((s) => s.trim()),
+		body: m[2]!,
+	}));
+	const bad: string[] = [];
+	for (const base of blocks) {
+		const fg = /(?:^|[\s;])color\s*:\s*([^;]+)/.exec(base.body)?.[1];
+		const token = fg ? /var\((--[a-z0-9-]+)/.exec(fg)?.[1] : undefined;
+		const allowed = token ? allowedBackgrounds(token) : null;
+		if (!token || !allowed) continue;
+		for (const derived of blocks) {
+			if (derived === base) continue;
+			if (/(?:^|[\s;])color\s*:/.test(derived.body)) continue;
+			const bg = /(?:^|[\s;])background(?:-color)?\s*:\s*([^;]+)/.exec(derived.body)?.[1];
+			if (!bg || allowed.test(bg)) continue;
+			// 派生选择器通常把基类包在祖先/伪类里（`.form > .btn.primary`、`.btn.primary:hover`）
+			const related = derived.sels.some((s) => base.sels.some((b) => isDerivedSelector(s, b)));
+			if (related) bad.push(`${derived.sels.join(", ")} → background: ${bg.trim()}（继承了 color: ${fg!.trim()}）`);
+		}
+	}
+	return bad;
+}
+
 function walk(dir: string, out: string[] = []): string[] {
 	for (const entry of readdirSync(dir)) {
 		if (entry === "node_modules" || entry === "vendor" || entry.startsWith(".")) continue;
@@ -158,5 +208,12 @@ describe("强调色实底的前景对比度", () => {
 			expect(css).not.toMatch(/\.worktree-banner-btn\.primary[^}]*color:\s*#000000/);
 			expect(css).not.toMatch(/\.chip\.primary[^}]*color:\s*#000000/);
 		}
+	});
+
+	it("派生规则改底色时必须同步改前景（不得继承反色令牌落在面板底色上）", () => {
+		const stylesCss = readStylesCss(STYLES_PATH);
+		expect(stylesCss.length).toBeGreaterThan(10_000);
+		const bad = findDerivedBackgroundDrift(stylesCss);
+		expect(bad, `前景/底色彩对漂移：\n${bad.join("\n")}`).toEqual([]);
 	});
 });

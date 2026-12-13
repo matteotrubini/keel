@@ -1,3 +1,4 @@
+import { missingServiceError, MissingServiceError } from "./errors.js";
 import { resolveProfile } from "./profile.js";
 import type {
 	BailEventMap,
@@ -48,7 +49,7 @@ function sortPlugins(plugins: readonly PluginDef[], preProvided: ReadonlySet<str
 			if (preProvided.has(req)) continue;
 			const providerId = providerOf.get(req);
 			if (!providerId) {
-				throw new Error(`Plugin "${plugin.id}" requires missing service "${req}"`);
+				throw missingServiceError(req, { pluginId: plugin.id });
 			}
 			if (providerId !== plugin.id) {
 				visit(byId.get(providerId)!, [...stack, plugin.id]);
@@ -126,7 +127,10 @@ export class PluginHost {
 				await plugin.apply(ctx);
 				for (const svc of plugin.provides ?? []) {
 					if (!this.rootScope.services.has(svc)) {
-						throw new Error(`Plugin "${plugin.id}" declared provides "${svc}" but did not call ctx.provide()`);
+						throw new MissingServiceError(svc, {
+							pluginId: plugin.id,
+							reason: "was declared in provides but never ctx.provide()'d",
+						});
 					}
 				}
 			}
@@ -209,7 +213,7 @@ export class PluginHost {
 				return cur.services.get(key) as ServiceMap[K];
 			}
 		}
-		throw new Error(`Service "${key}" is not available in scope "${scope.scopeId}"`);
+		throw missingServiceError(key, { scopeId: scope.scopeId });
 	}
 
 	private tryGetInScope<K extends ServiceKey>(scope: ScopeNode, key: K): ServiceMap[K] | undefined {

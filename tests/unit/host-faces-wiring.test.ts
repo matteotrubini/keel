@@ -13,8 +13,8 @@ import { describe, expect, it } from "vitest";
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const HOST_FACES = join(ROOT, "packages/keel/src/app/host-faces.ts");
-const CLIENT_ASSEMBLY = join(ROOT, "packages/keel/src/app/client-assembly.ts");
+const HOST_FACES = join(ROOT, "server/core/runtime/app/host-faces.ts");
+const CLIENT_ASSEMBLY = join(ROOT, "server/core/runtime/app/client-assembly.ts");
 
 /** 取 `export interface <name> {` 到配平 `}` 的那一段。 */
 function interfaceBody(source: string, name: string): string {

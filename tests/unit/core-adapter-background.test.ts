@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "../../server/protocol.js";
 import type { BackgroundJobsPort } from "../../server/bg-tasks/index.js";
-import { bgJobRow } from "../../packages/keel/src/bg-job-row.js";
+import { bgJobRow } from "../../server/core/runtime/bg-job-row.js";
 
 /**
  * 宿主后台任务适配器：`BackgroundRows`（真叶子：行聚合 + 清理节拍）+ 后台任务注册表（替身：真实现会 spawn 进程）。

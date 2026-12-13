@@ -8,7 +8,7 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 it("bash guidance routes interactive input through the merged terminal tool", () => {
 	// bash 的可见面已上移内核（生产 bash 在 `guarded` 里）：单源是 `bash-prompt.ts`，
 	// 宿主 `server/tool-prompts.ts` 只转出。两条路径读同一份，否则改了文案模型看不到。
-	const prompts = readFileSync(join(ROOT, "packages/keel/src/adapters/tools/bash-prompt.ts"), "utf8");
+	const prompts = readFileSync(join(ROOT, "server/core/runtime/adapters/tools/bash-prompt.ts"), "utf8");
 	expect(prompts).toContain("terminal(action='input'/'key')");
 	expect(prompts).not.toMatch(/terminal_(?:input|key)/);
 });

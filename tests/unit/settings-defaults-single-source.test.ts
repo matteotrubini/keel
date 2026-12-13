@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CLIENT_SETTINGS } from "../../packages/keel/src/settings-schema.js";
+import { DEFAULT_CLIENT_SETTINGS } from "../../server/core/runtime/settings-schema.js";
 import {
 	DEFAULT_CODEMODE_INLINE_BUDGET,
 	DEFAULT_KEEP_RECENT_MESSAGES,
@@ -22,10 +22,10 @@ import {
 	DEFAULT_SKILLS_MAX_FILE_BYTES,
 	defaultSubagentAutoWakeMaxTurns,
 	normalizeRetryMaxAttempts,
-} from "../../packages/keel/src/settings-normalize.js";
+} from "../../server/core/runtime/settings-normalize.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const schemaSource = readFileSync(join(ROOT, "packages/keel/src/settings-schema.ts"), "utf8");
+const schemaSource = readFileSync(join(ROOT, "server/core/runtime/settings-schema.ts"), "utf8");
 
 /** 默认对象本体（`Object.freeze({...})` 到行首 `})`）。 */
 function defaultsBlock(): string {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createToolInfoHandlersFor } from "../../packages/keel/src/app/tool-info-handlers.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
-import type { ToolInfoPort } from "../../packages/keel/src/contracts/session.js";
-import { createToolInfoHandlers } from "../../packages/keel/src/domains/tools/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+import { createToolInfoHandlersFor } from "../../server/core/runtime/app/tool-info-handlers.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
+import type { ToolInfoPort } from "../../server/core/runtime/contracts/session.js";
+import { createToolInfoHandlers } from "../../server/core/runtime/domains/tools/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 function fakeTransport() {

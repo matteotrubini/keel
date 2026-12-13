@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { createDispatchHandlers } from "../../packages/keel/src/app/dispatch-handlers.js";
-import { createEngineExtrasHandlersFor } from "../../packages/keel/src/app/engine-extras-handlers.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { EnginePermissionModePort } from "../../packages/keel/src/contracts/engine-extras.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import { createEngineExtrasHandlers } from "../../packages/keel/src/domains/engine-extras/index.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { createDispatchHandlers } from "../../server/core/runtime/app/dispatch-handlers.js";
+import { createEngineExtrasHandlersFor } from "../../server/core/runtime/app/engine-extras-handlers.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { EnginePermissionModePort } from "../../server/core/runtime/contracts/engine-extras.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import { createEngineExtrasHandlers } from "../../server/core/runtime/domains/engine-extras/index.js";
 import {
 	createDispatchSurfaceAdapter,
 	DISPATCH_OPTIONAL_MEMBERS,
-} from "../../packages/keel/src/adapters/wire/index.js";
-import { DISPATCH_SURFACE } from "../../packages/keel/src/adapters/wire/dispatch-surface.js";
+} from "../../server/core/runtime/adapters/wire/index.js";
+import { DISPATCH_SURFACE } from "../../server/core/runtime/adapters/wire/dispatch-surface.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 function fakePermission(): EnginePermissionModePort & { modes: string[] } {

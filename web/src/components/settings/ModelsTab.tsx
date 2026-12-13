@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import { FiAperture, FiCpu, FiDownload, FiRefreshCw, FiTerminal, FiTrash2 } from "react-icons/fi";
-import { ENGINE_CATALOG } from "../../../../packages/keel/src/engine-catalog";
+import { ENGINE_CATALOG } from "../../../../server/core/runtime/engine-catalog";
 import { appSend } from "../../app-globals";
 import { useT } from "../../i18n";
 import type { EngineId, EngineStatus, UiSettingsState } from "../../types";

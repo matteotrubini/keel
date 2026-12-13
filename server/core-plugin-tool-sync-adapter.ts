@@ -1,5 +1,5 @@
 import { syncPluginToolsIntoSession } from "./plugins.js";
-import type { PluginToolSyncPort } from "../packages/keel/src/contracts/plugin.js";
+import type { PluginToolSyncPort } from "./core/runtime/contracts/plugin.js";
 
 /**
  * 宿主侧适配器：把 `syncPluginToolsIntoSession`（`server/plugins.ts`，pi 引擎一直在用的那一份）

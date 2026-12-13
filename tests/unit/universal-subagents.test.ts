@@ -11,7 +11,7 @@ import {
 import type { AgentEventSink } from "../../server/universal/driver-base.js";
 import type { PromptAttachment } from "../../server/protocol.js";
 import type { ServerMessage, ConversationSummary } from "../../server/protocol.js";
-import { SUBAGENT_NOTICE_HEADER } from "../../packages/keel/src/subagent-notices.js";
+import { SUBAGENT_NOTICE_HEADER } from "../../server/core/runtime/subagent-notices.js";
 
 /** 慢驱动：让 stop/失败赶到子代理收口之前（用来验通知门口的取消/失败分支）。 */
 class SlowMockDriver extends MockAgentDriver {

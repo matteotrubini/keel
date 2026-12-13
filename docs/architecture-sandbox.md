@@ -2,6 +2,8 @@
 
 沙盒是服务端管理的项目副本。文件工具只能访问受管目录；没有操作系统隔离后端时，不允许通过宿主 shell、解释器、任意代码或未知工具执行副作用。沙盒不应被宣传为允许任意程序执行的容器。各执行引擎必须在执行前具备同等拒绝能力，不具备时拒绝在沙盒启动任务。
 
+> 现状：pi 系引擎由宿主门（`server/sandbox-engines.ts`）在会话建立前拒绝；`keel` 有自己的 `sandbox` 执行载体（`server/keel-engine/keel-sandbox-backend.ts`）：文件工具锁在受管副本内，`exec` 抛具名错误 `sandbox_exec_refused`，因此「同等拒绝能力」在引擎内部成立。
+
 ## 身份与准入
 
 沙盒身份绑定执行会话并继承到子代理。切换 cwd、派生执行者、恢复会话均不能解除边界；沙盒父执行者不得通过指定外部 cwd 或 worktree 派生突破边界。注册记录失效、受管目录身份未知、生命周期操作正在进行时拒绝执行，不能退化成普通工作区。
@@ -28,4 +30,4 @@
 
 回归必须覆盖：源项目独立新增和修改、双方冲突、删除与类型变化、预览过期、目标软链接/junction、并发创建、持久化失败、注册身份失效、运行中重置与销毁、父子权限继承、终端和未知工具旁路，以及不支持隔离的引擎拒绝启动。
 
-核心实现位于 `server/sandbox-service.ts`、`server/sandbox-tool.ts` 和各引擎会话入口。协议位于 `packages/keel/src/protocol.ts`，前端入口为 `web/src/components/SandboxModal.tsx`。
+核心实现位于 `server/sandbox-service.ts`、`server/sandbox-tool.ts` 和各引擎会话入口。协议位于 `server/core/runtime/protocol.ts`，前端入口为 `web/src/components/SandboxModal.tsx`。

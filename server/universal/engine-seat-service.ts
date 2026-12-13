@@ -15,7 +15,7 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { PlanStore } from "../../packages/keel/src/domains/goals/plan-store.js";
+import { PlanStore } from "../core/runtime/domains/goals/plan-store.js";
 import type { DispatchSession, EngineService } from "../engine-service.js";
 import type {
 	AgentEngineCapabilities,

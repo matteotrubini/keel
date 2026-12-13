@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { RouterAction, RouterJob } from "./group-router.js";
 import { modelSessionId } from "../model-session.js";
-import { isThinkingLevel } from "../../packages/keel/src/thinking-levels.js";
+import { isThinkingLevel } from "../core/runtime/thinking-levels.js";
 
 export interface GroupRouterContext {
 	room: { id: string; name?: string };

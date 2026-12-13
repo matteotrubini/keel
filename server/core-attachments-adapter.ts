@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import type { AttachmentContext, AttachmentsPort } from "../packages/keel/src/contracts/attachments.js";
+import type { AttachmentContext, AttachmentsPort } from "./core/runtime/contracts/attachments.js";
 import type { PromptAttachment, QueuedImageRef, QueuedPromptAttachment } from "./protocol.js";
 import { readAttachment, saveAttachment } from "./attachment-store.js";
 import { uploadLimitBytes, MAX_INLINE_IMAGE_BYTES } from "./payload-limits.js";

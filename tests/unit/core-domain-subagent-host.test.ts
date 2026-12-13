@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSubagentTool } from "../../packages/keel/src/adapters/tools/subagent.js";
+import { createSubagentTool } from "../../server/core/runtime/adapters/tools/subagent.js";
 import {
 	createSubagentToolHost,
 	type SubagentHostInput,
 	type SubagentSnapshotSource,
 	type SubagentSpawnSpec,
-} from "../../packages/keel/src/domains/subagents/host.js";
-import { SubagentRegistry } from "../../packages/keel/src/domains/subagents/registry.js";
+} from "../../server/core/runtime/domains/subagents/host.js";
+import { SubagentRegistry } from "../../server/core/runtime/domains/subagents/registry.js";
 import type { SubagentSnapshot } from "../../server/subagents.js";
 import { CONVERSATION_TOOL_NAME } from "../../server/tool-manager.js";
 

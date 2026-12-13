@@ -9,10 +9,10 @@ import {
 	PluginHost,
 	SessionRetiredError,
 	createApprovalPlugin,
-	createDefaultKeelPlugins,
 	type ExecutionBackend,
 	type TurnEvent,
 } from "../../keel-engine/src/index.js";
+import { testKeelProfile } from "../helpers/keel-test-profile.js";
 
 describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 	let workspace: string;
@@ -54,7 +54,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 		]);
 
 		const host = new PluginHost(
-			createDefaultKeelPlugins({
+			testKeelProfile({
 				cwd: workspace,
 				baseSoul: "You are Keel test agent.",
 				transport: { models },
@@ -91,7 +91,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 		const { faux, models, modelRef } = createFauxSetup();
 		faux.setResponses([fauxAssistantMessage("never reached")]);
 
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: workspace, transport: { models } }));
+		const host = new PluginHost(testKeelProfile({ cwd: workspace, transport: { models } }));
 		await host.start();
 
 		const session = new AgentSession({
@@ -119,7 +119,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 		]);
 
 		const asked: string[] = [];
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: workspace, transport: { models } }), [
+		const host = new PluginHost(testKeelProfile({ cwd: workspace, transport: { models } }), [
 			{
 				source: "approval-policy",
 				insert: [
@@ -170,7 +170,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 			},
 		};
 
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: workspace, transport: { models } }), [
+		const host = new PluginHost(testKeelProfile({ cwd: workspace, transport: { models } }), [
 			{
 				source: "ssh-workspace",
 				replace: {
@@ -205,7 +205,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 		const { faux, models, modelRef } = createFauxSetup();
 		faux.setResponses([fauxAssistantMessage("after compaction")]);
 
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: workspace, transport: { models } }));
+		const host = new PluginHost(testKeelProfile({ cwd: workspace, transport: { models } }));
 		await host.start();
 
 		const session = new AgentSession({ host, model: modelRef });
@@ -246,7 +246,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 		responses.push(fauxAssistantMessage("Finished 56 steps cleanly!"));
 		faux.setResponses(responses);
 
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: workspace, transport: { models } }));
+		const host = new PluginHost(testKeelProfile({ cwd: workspace, transport: { models } }));
 		await host.start();
 
 		const uncapped = new AgentSession({ host, model: modelRef });
@@ -272,7 +272,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 	it("persists each assistant and tool_result message incrementally before the full turn completes", async () => {
 		const { faux, models, modelRef } = createFauxSetup();
 		const host = new PluginHost(
-			createDefaultKeelPlugins({
+			testKeelProfile({
 				cwd: workspace,
 				baseSoul: "You are Keel test agent.",
 				transport: { models },
@@ -322,7 +322,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 	it("tracks instant contextTokens (with cache) and cumulative turn usage in SessionMeter across restore, multi-step, and compaction", async () => {
 		const { faux, models, modelRef } = createFauxSetup();
 		const host = new PluginHost(
-			createDefaultKeelPlugins({
+			testKeelProfile({
 				cwd: workspace,
 				baseSoul: "You are Keel test agent.",
 				transport: { models },
@@ -386,7 +386,7 @@ describe("keel-engine P1+P2 runtime over @earendil-works/pi-ai", () => {
 	it("wires AgentSession and TurnLoop to ctx.fork(), bail (prompt/tool), and waterfall (prompt:compose)", async () => {
 		const { faux, models, modelRef } = createFauxSetup();
 		const host = new PluginHost(
-			createDefaultKeelPlugins({
+			testKeelProfile({
 				cwd: workspace,
 				baseSoul: "You are Keel test agent.",
 				transport: { models },

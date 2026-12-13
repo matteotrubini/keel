@@ -6,8 +6,8 @@ import type { Express, Request } from "express";
 import { writeAtomic } from "./atomic-file.js";
 import { resolveGlobalAgentDir } from "./skill-discovery.js";
 import { decodeText } from "./text-sniff.js";
-import { isInsideRoots } from "../packages/keel/src/path-boundary.js";
-import { openVersionedDoc, type VersionedDoc } from "../packages/keel/src/versioned-doc.js";
+import { isInsideRoots } from "./core/runtime/path-boundary.js";
+import { openVersionedDoc, type VersionedDoc } from "./core/runtime/versioned-doc.js";
 
 export type GlobalPromptAgent =
 	"pi" | "claude" | "codex" | "cursor" | "windsurf" | "gemini" | "opencode" | "qwen" | "custom";

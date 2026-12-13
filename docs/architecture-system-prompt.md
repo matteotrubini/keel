@@ -124,7 +124,7 @@
             闸门在拒）。与 issue #999 同一病根：没一条路径能“自己看着办”，就必须有单一生产
             处 + 每个组装出口都显式消费。
             仅 Windows 的 `WINDOWS_PERSONA` 已删除：它的“bash 没有默认超时”已不成立
-            （`packages/keel/src/adapters/tools/bash-timeout.ts` 默认 120s），超时/后台/长任务的规矩归 bash 工具的
+            （`server/core/runtime/adapters/tools/bash-timeout.ts` 默认 120s），超时/后台/长任务的规矩归 bash 工具的
             promptGuidelines（`server/tool-prompts.ts`），不再占系统提示词。
         链式保留（主会话分支）—— 我们是 before_agent_start 链上最后一个 handler
         （resource-loader 把内联扩展排在所有文件/包扩展之后），返回 systemPrompt 即
@@ -241,13 +241,13 @@
     到该子代理的追加段。模板会话不套主会话组合模板（角色由模板定义）。主会话
     组合模板不影响模板派生的子代理。
     另外两个模板维度与提示词无关，在派发时（spawnSubagentConversation）套用：
-    model（provider/id）与 thinkingLevel（off…max，见 packages/keel/src/subagent-templates.ts
+    model（provider/id）与 thinkingLevel（off…max，见 server/core/runtime/subagent-templates.ts
     的 THINKING_LEVELS）。优先级：显式 model 参数 > 模板 model > 设置面板子代理
     默认模型 > 跟随派发会话当前模型；thinkingLevel 无显式参数，模板空值 = 跟随
     派发会话当前强度（session.thinkingLevel）。两者都在换模型之后套用，
     setThinkingLevel 会按模型能力收敛（reasoning:false → off，xhigh/max 需
     thinkingLevelMap），不传 persist，只影响该子代理会话。
-    内置模板在 packages/keel/src/subagent-templates.ts 的 DEFAULT_TEMPLATES（含 oh-my-pi
+    内置模板在 server/core/runtime/subagent-templates.ts 的 DEFAULT_TEMPLATES（含 oh-my-pi
     specialist 系列：oracle/librarian/explore/metis/momus/multimodal-looker/
     sisyphus-junior）；老用户已有文件时缺失的内置模板一次性补齐（sidecar
     subagent-templates.seeded.json 记已播种名单，删后不再复活）。
@@ -267,7 +267,7 @@
         skillsFullText: string[]        skill 全文注入名单（默认空 = 名录模式）
     生效点（server/agent-service.ts）：
         before_agent_start 主会话分支 — SDK 拼好的提示词（或组合模板渲染结果）
-        派单六段拼装 + 校验打回（见 packages/keel/src/delegation-brief.ts 的 validateDelegationBrief）。
+        派单六段拼装 + 校验打回（见 server/core/runtime/delegation-brief.ts 的 validateDelegationBrief）。
         composeInputs — skillsFullText 名单非空时 fillSkillContents() 最好努力读名单里
             技能的 SKILL.md 正文（单文件 skillsMaxFileBytes、总量 skillsFullTextMaxBytes
             封顶，默认 8KB / 32KB，按 UTF-8 字节计，GBK 回退经 decodeText），
@@ -284,7 +284,7 @@
     - pi-web-ui：server/prompt-composer.ts（token/引擎/默认模板）、
       server/agent-service.ts（override + 内联扩展 + 渲染预览）、
       server/settings-service.ts / client-state.ts（设置持久化与迁移）、
-      packages/keel/src/protocol.ts（UiSettingsState 字段）、web/src/components/SettingsModal.tsx
+      server/core/runtime/protocol.ts（UiSettingsState 字段）、web/src/components/SettingsModal.tsx
     - SDK：dist/core/system-prompt.js（buildSystemPrompt 默认拼装）、
       dist/core/resource-loader.js（SYSTEM.md / 上下文收集 / override 重放）、
       dist/core/extensions/runner.js（before_agent_start 链式替换）

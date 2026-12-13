@@ -2,14 +2,14 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { buildClientFrames } from "../../packages/keel/src/app/host-frames.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { TurnCapableSession } from "../../packages/keel/src/contracts/session.js";
-import { feedTurn } from "../../packages/keel/src/domains/turns/feed.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { buildClientFrames } from "../../server/core/runtime/app/host-frames.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { TurnCapableSession } from "../../server/core/runtime/contracts/session.js";
+import { feedTurn } from "../../server/core/runtime/domains/turns/feed.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
-vi.mock("../../packages/keel/src/domains/turns/feed.js", () => ({ feedTurn: vi.fn(), feedSteer: vi.fn() }));
+vi.mock("../../server/core/runtime/domains/turns/feed.js", () => ({ feedTurn: vi.fn(), feedSteer: vi.fn() }));
 
 const feedTurnMock = vi.mocked(feedTurn);
 

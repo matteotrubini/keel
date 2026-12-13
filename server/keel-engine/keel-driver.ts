@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
 	AgentSession,
@@ -12,52 +11,62 @@ import {
 	createHostToolSource,
 	createSubagentPlugin,
 	createToolSearchPlugin,
+	createDelegateModeGate,
+	createPlanModeGate,
 	discoverPromptContextFiles,
 	discoverSkillSummaries,
+	fsPromptContextSource,
+	resolveProfile,
 	textResult,
 	type ApprovalDecision,
-	type CoreContentBlock,
+	type ApprovalPreDecision,
+	type ToolCallContext,
 	type HostToolEntry,
 	type HostToolSource,
 	type ModelRef,
 	type ModelTransport,
+	type DelegateModeGate,
+	type PlanModeGate,
 	type PluginDef,
+	type ToolPolicy,
+	type PromptContextSource,
+	type ProfilePatch,
 	type ThinkingLevel,
 	type ToolExposure,
 	type TurnEvent,
 } from "../../keel-engine/src/index.js";
-import {
-	BUILTIN_SOUL,
-	DEFAULT_PROMPT_DISABLED,
-	DEFAULT_PROMPT_TEMPLATE,
-	buildToolsSchemaText,
-	renderPromptTemplate,
-	resolveSectionTexts,
-} from "../prompt-composer.js";
-import type { PromptAttachment, SlashCommandInfo, UiQuestion } from "../protocol.js";
+import type { PromptAttachment, SlashCommandInfo, UiQuestion, AgentEngineCapabilities } from "../protocol.js";
+import { isInsideRoots } from "../path-boundary.js";
 import type { InternalMcpToolDef } from "../universal/internal-mcp.js";
+import { ApprovalBridge } from "./keel-approval-bridge.js";
+import { CANCELLED, fromQuestionResult, toUiQuestions } from "./ask-user-bridge.js";
+import { SubagentSinkBridge } from "./subagent-sink-bridge.js";
+import type { HostDelegatePolicy } from "../delegate-bridge.js";
+import { deriveKeelCapabilities } from "./keel-capabilities.js";
+import { startKeelEngine } from "./keel-engine.js";
+import { createTranscript, forkTranscript, resumeTranscript, transcriptPathOf } from "./keel-transcript.js";
+import type { RemoteSshTransport } from "./keel-ssh-backend.js";
+import { collectHostToolEntries } from "./keel-host-tools.js";
+import { buildKeelPlan, type KeelPlan } from "./keel-plan.js";
+import { runKeelTurn, steerKeelSession } from "./keel-turn.js";
+import { buildToolPolicy, createKeelSession, resolveDisabledTools } from "./keel-session.js";
+import { buildKeelProfile } from "./keel-profile.js";
+import { buildKeelPrompt, collectPromptToolSnapshot, type KeelPromptState } from "./keel-prompt.js";
+import { BUILTIN_TOOL_SUMMARY } from "../core/contracts/tool-descriptions.js";
+import type { HostPlanModePolicy } from "../plan-mode-bridge.js";
 import {
 	BaseAgentDriver,
 	type AgentCapabilities,
 	type AgentEventSink,
 	type AgentSubagentSink,
 	type DriverModelInfo,
+	type SteerOutcome,
 } from "../universal/driver-base.js";
 
 const sharedLeases = new TranscriptLeaseRegistry();
 
-/** 宿主外部工具的结构化窄口（零依赖旧 pi 引擎的 `packages/keel/`）。 */
-export interface KeelExternalTool {
-	readonly pluginId?: string;
-	readonly name: string;
-	readonly label?: string;
-	readonly description: string;
-	readonly promptGuidelines?: readonly string[];
-	readonly parameters?: Record<string, unknown>;
-	readonly namespace?: { readonly name: string };
-	readonly exposure?: "direct" | "model-only" | "codemode" | "deferred" | "hidden";
-	execute(toolCallId: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> | unknown;
-}
+export type { KeelExternalTool } from "./keel-external-tool.js";
+import type { KeelExternalTool } from "./keel-external-tool.js";
 
 export interface KeelRuntimeSettings {
 	readonly disabledAgentTools?: readonly string[];
@@ -73,6 +82,8 @@ export interface KeelRuntimeSettings {
 	readonly promptTemplate?: string;
 	readonly promptOverrides?: Record<string, string>;
 	readonly promptDisabled?: readonly string[];
+	readonly planModePromptMode?: "append" | "replace";
+	readonly planModePrompt?: string;
 	readonly toolApprovalEnabled?: boolean;
 }
 
@@ -81,8 +92,29 @@ export interface KeelDriverOptions {
 	readonly agentDir?: string;
 	/** 测试可注入假 ModelTransport，生产默认走 PiAiTransport(agentDir)。 */
 	readonly transport?: ModelTransport;
+	/**
+	 * 远程工作区（`ssh://user@host:port/path`）：给了就整行替换执行载体，`remoteSsh` 能力位随之变真。
+	 * 只接宿主已连接的 SSH 服务（`server/remote-ssh-service.ts`），引擎不自己建连接。
+	 */
+	readonly remote?: { readonly uri: string; readonly root: string; readonly transport: RemoteSshTransport };
+	/** 沙盒工作区根：给了就换沙盒载体（IO 限制在副本内，`exec` 一律拒绝）。 */
+	readonly sandbox?: { readonly root: string };
 	/** 宿主侧动态提供的插件工具与 MCP 工具（`svc.pluginToolsProvider(cwd)`）。 */
 	readonly getExternalTools?: (cwd: string) => readonly KeelExternalTool[];
+	/** 提示词上下文来源（项目 AGENTS.md / 技能）：端口，默认走本地磁盘实现。 */
+	readonly contextSource?: PromptContextSource;
+	/**
+	 * 计划模式策略（宿主单源，`server/plan-mode-bridge.ts`）。不给 = 该引擎没有计划门禁：
+	 * 开关拨不动、能力位 `planMode` 也不会点亮（宁可不给，也不假装只读）。
+	 */
+	readonly planModePolicy?: HostPlanModePolicy;
+	/** 委派（审查者）模式策略（宿主单源，`server/delegate-bridge.ts`）。不给 = 该引擎没有委派门禁。 */
+	readonly delegateModePolicy?: HostDelegatePolicy;
+	/**
+	 * 审批规则库（宿主单源，`server/approval-rule-decider.ts`）：命中 allow/deny 就不弹窗。
+	 * 不给 = 所有非只读调用都走人工审批（当前行为）。
+	 */
+	readonly approvalDecider?: (call: ToolCallContext) => ApprovalPreDecision;
 	/** 宿主侧实时设置快照（工具管理 / 上下文软上限 / 系统提示词 / 审批开关）。 */
 	readonly getSettings?: () => KeelRuntimeSettings | undefined;
 	/** 向后兼容的快捷禁用名单（若提供 `getSettings`，以两者并集为准）。 */
@@ -96,139 +128,73 @@ function parseModelId(raw: string): ModelRef | null {
 	return { provider: trimmed.slice(0, slash), id: trimmed.slice(slash + 1) };
 }
 
-function mapExternalExposure(exp?: KeelExternalTool["exposure"]): ToolExposure {
-	if (exp === "direct" || exp === "model-only") return "direct";
-	if (exp === "deferred" || exp === "codemode" || exp === "hidden") return exp;
-	return "codemode";
-}
-
-/** 插件 / 项目 MCP 工具 → 宿主工具源条目（行为与旧手写桥一致：内容块拍平成文本）。 */
-function externalToolEntry(ext: KeelExternalTool): HostToolEntry {
-	// 旧逻辑的两个分支只在「默认值」上不同：MCP 命名空间下的工具默认进 codemode，其余直接声明。
-	const absentExposure: ToolExposure = ext.namespace?.name?.startsWith("mcp__") ? "codemode" : "direct";
-	return {
-		name: ext.name,
-		description: ext.description || ext.label || ext.name,
-		parameters: ext.parameters ?? { type: "object", properties: {} },
-		namespace: ext.namespace?.name ?? (ext.pluginId ? `plugin__${ext.pluginId}` : "host"),
-		exposure: ext.exposure ? mapExternalExposure(ext.exposure) : absentExposure,
-		...(ext.promptGuidelines?.length ? { promptGuideline: ext.promptGuidelines.join(" ") } : {}),
-		async run(args, execCtx) {
-			try {
-				const raw = await ext.execute(execCtx.callId, args, execCtx.signal);
-				if (typeof raw === "string") return textResult(raw);
-				if (raw && typeof raw === "object" && "content" in raw) {
-					const content = (raw as { content?: unknown }).content;
-					if (Array.isArray(content)) {
-						const text = content
-							.map((c) =>
-								c && typeof c === "object" && "text" in c && typeof (c as { text?: unknown }).text === "string"
-									? (c as { text: string }).text
-									: "",
-							)
-							.filter(Boolean)
-							.join("\n");
-						return textResult(text || JSON.stringify(raw), Boolean((raw as { isError?: boolean }).isError));
-					}
-				}
-				return textResult(JSON.stringify(raw ?? "ok"));
-			} catch (error) {
-				const msg = error instanceof Error ? error.message : String(error);
-				return textResult(`External tool "${ext.name}" failed: ${msg}`, true);
-			}
-		},
-	};
-}
-
-/** 宿主内置工具（经进程内 ToolSource 下发）→ 宿主工具源条目。 */
-function internalToolEntry(tool: InternalMcpToolDef): HostToolEntry {
-	return {
-		name: tool.name,
-		description: tool.description || tool.name,
-		parameters: tool.inputSchema,
-		// 与内部 MCP 通道同形：宿主内置工具在模型眼里就是 `host` 命名空间下的原生工具。
-		namespace: "host",
-		async run(args, execCtx) {
-			const res = await tool.execute(args, execCtx.signal);
-			return textResult(res.error ?? res.output ?? "", Boolean(res.error));
-		},
-	};
-}
-
-function buildUserContent(
-	prompt: string,
-	attachments?: readonly PromptAttachment[],
-): string | readonly CoreContentBlock[] {
-	if (!attachments || attachments.length === 0) return prompt;
-
-	const blocks: CoreContentBlock[] = [];
-	const textParts: string[] = [];
-	if (prompt.trim()) textParts.push(prompt);
-
-	for (const att of attachments) {
-		if (att.imageData && att.mimeType?.startsWith("image/")) {
-			const cleanBase64 = att.imageData.replace(/^data:[^;]+;base64,/, "");
-			blocks.push({ type: "image", data: cleanBase64, mimeType: att.mimeType });
-			continue;
-		}
-		if (att.quote?.text) {
-			textParts.push(`[Quoted ${att.quote.role} message]\n${att.quote.text}`);
-			continue;
-		}
-		if (att.fileData) {
-			textParts.push(`[Attachment: ${att.name ?? att.path}]\n${att.fileData}`);
-			continue;
-		}
-		if (att.path) {
-			const range = att.lines ? ` (lines ${att.lines.start}-${att.lines.end})` : "";
-			textParts.push(`[Referenced file: ${att.path}${range}]`);
-		}
-	}
-
-	const combinedText = textParts.join("\n\n");
-	if (blocks.length === 0) return combinedText || prompt;
-	return [{ type: "text", text: combinedText || "(image attachment)" }, ...blocks];
-}
-
-const DEFAULT_TOOL_DESCRIPTIONS: ReadonlyArray<{ name: string; description: string }> = [
-	{ name: "read", description: "Read UTF-8 text content of a file." },
-	{ name: "write", description: "Create or overwrite a UTF-8 file." },
-	{ name: "edit", description: "Replace an exact substring in a file." },
-	{ name: "ls", description: "List directory entries." },
-	{ name: "grep", description: "Search file contents by regex or substring." },
-	{ name: "find", description: "Find files by glob pattern or substring." },
-	{ name: "bash", description: "Execute a shell command in the workspace." },
-	{ name: "tool_search", description: "Search and activate deferred tools." },
-	{ name: "codemode", description: "Execute async JS in a QuickJS WASM sandbox." },
-	{ name: "spawn_subagent", description: "Delegate a focused subtask to an isolated subagent." },
-	{ name: "ask_user_question", description: "Ask the user structured questions." },
-];
-
 /**
- * 独立 `keel` 引擎的进程内驱动（基于 `keel-engine/`，零依赖 `pi-coding-agent` 与 `packages/keel/`）。
+ * 独立 `keel` 引擎的进程内驱动（基于 `keel-engine/`，零依赖 `pi-coding-agent` 与 `server/core/runtime/`）。
  * 完整支持：7 件套编码工具、多模态附件、WebUI 审批弹窗、原生问卷、树形分叉、`/compact`、
  * QuickJS `codemode`、宿主 `mcp.json`/插件工具、原生子代理、上下文软上限与全套原生设置联动。
  */
 export class KeelAgentDriver extends BaseAgentDriver {
 	readonly id = "keel";
 	readonly name = "Keel";
-	readonly capabilities: AgentCapabilities = {
-		supportsTreeFork: true,
-		supportsHistoryEdit: true,
-		supportsToolPromptOverride: true,
-		supportsModelSwitch: true,
-		supportsThinkingLevels: true,
-		supportsAskUser: true,
-		nativeAskUser: true,
-		supportsSubagents: true,
-		mcpTransport: "none",
-	};
 	// 审批回执里的 `editedArgs` 由内核 approval 插件套到工具调用参数上。
 	readonly supportsApprovalEdit = true;
 
+	/**
+	 * `AgentCapabilities` 也是投影：从 `getEngineCapabilities()` 反推，不再手写第二张表。
+	 * 结构性项（模型/思维档/问卷/通道）本就与插件树无关，仍在这里如实写。
+	 */
+	get capabilities(): AgentCapabilities {
+		const caps = this.getEngineCapabilities();
+		return {
+			supportsTreeFork: caps.treeFork,
+			supportsHistoryEdit: caps.messageEdit,
+			supportsToolPromptOverride: caps.toolPromptOverride,
+			supportsModelSwitch: true,
+			supportsThinkingLevels: true,
+			supportsAskUser: true,
+			nativeAskUser: true,
+			supportsSubagents: caps.subagents,
+			supportsSteering: caps.steer,
+			mcpTransport: "none",
+			// 宿主工具经进程内 ToolSource 进 ToolRegistry（不跑 MCP，也不该再申明 http）。
+			inProcessTools: true,
+		};
+	}
+
+	/**
+	 * 能力位只有一个来源：注册面 + keel 的结构性事实（`keel-capabilities.ts`）。
+	 * host 未启动时工具面为空 → 工具类能力位为假；首轮投递宿主工具后快照链自然翻真。
+	 */
+	override getEngineCapabilities(): AgentEngineCapabilities {
+		// 门禁随策略：宿主没给计划模式策略 = 没装计划门禁，能力位不许点亮。
+		const gates = [
+			...(this.options.planModePolicy ? (["plan"] as const) : []),
+			...(this.options.delegateModePolicy ? (["delegate"] as const) : []),
+		];
+		const backends = this.options.remote
+			? (["local", "ssh"] as const)
+			: this.options.sandbox
+				? (["local", "sandbox"] as const)
+				: (["local"] as const);
+		const host = this.host;
+		if (!host) return deriveKeelCapabilities({ gates, backends, tools: [], services: this.resolvePlannedServices() });
+		return deriveKeelCapabilities({
+			gates,
+			backends,
+			tools: host
+				.get("tools")
+				.listAll()
+				.map((tool) => tool.name),
+			services: [...host.dump().services],
+		});
+	}
+
 	private readonly options: KeelDriverOptions;
-	private readonly pendingApprovals = new Map<string, (decision: ApprovalDecision) => void>();
-	private readonly subagentSinks = new Map<string, AgentSubagentSink>();
+	private readonly approvals = new ApprovalBridge({
+		sink: () => this.activeSink,
+		enabled: () => this.readSettings().toolApprovalEnabled !== false,
+	});
+	private readonly subagents = new SubagentSinkBridge({ sink: () => this.activeSink, cwd: () => this.cwd });
 	private activeSink: AgentEventSink | null = null;
 	private host: PluginHost | null = null;
 	private session: AgentSession | null = null;
@@ -240,6 +206,12 @@ export class KeelAgentDriver extends BaseAgentDriver {
 	/** 宿主经进程内 ToolSource 下发的内置工具（每轮由 `UniversalSession` 投递，`null` = 未开桥接）。 */
 	private internalHostTools: readonly InternalMcpToolDef[] = [];
 	private hostToolSource: HostToolSource | null = null;
+	private planGate: PlanModeGate | null = null;
+	private planMode = false;
+	private delegateGate: DelegateModeGate | null = null;
+	private delegateMode = false;
+	private profilePlan: KeelPlan | null = null;
+	private plannedServices: readonly string[] | null = null;
 
 	constructor(cwd: string, options: KeelDriverOptions = {}) {
 		super(cwd);
@@ -253,6 +225,9 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		const prevHost = this.host;
 		this.host = null;
 		this.hostToolSource = null;
+		// Profile 里烘了 cwd（执行载体、项目上下文、MCP 工具）：换了工作区就重算。
+		this.profilePlan = null;
+		this.plannedServices = null;
 		this.appendixCleanup?.();
 		this.appendixCleanup = null;
 		if (prevHost) {
@@ -270,18 +245,26 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		this.hostToolSource?.sync(this.collectHostTools());
 	}
 
+	/**
+	 * 计划模式：宿主拨开关，引擎真的拦住写操作（判定单源在 `server/core/runtime/plan-mode.ts`）。
+	 * 提示词槽是实时的，所以这里只需拨门与重存状态——不需要重建会话。
+	 */
+	override setPlanMode(enabled: boolean): void {
+		this.planMode = enabled;
+		this.planGate?.setEnabled(enabled);
+	}
+
+	override setDelegateMode(enabled: boolean): void {
+		this.delegateMode = enabled;
+		this.delegateGate?.setEnabled(enabled);
+	}
+
 	/** 宿主工具源条目：插件/项目 MCP 优先（更具体），宿主内置工具重复名不再盖掉前者。 */
 	private collectHostTools(): HostToolEntry[] {
-		const entries: HostToolEntry[] = [];
-		for (const ext of this.options.getExternalTools?.(this.cwd) ?? []) {
-			if (!ext?.name) continue;
-			entries.push(externalToolEntry(ext));
-		}
-		for (const tool of this.internalHostTools) {
-			if (!tool?.name) continue;
-			entries.push(internalToolEntry(tool));
-		}
-		return entries;
+		return collectHostToolEntries({
+			external: this.options.getExternalTools?.(this.cwd) ?? [],
+			internal: this.internalHostTools,
+		});
 	}
 
 	override applySettingsSnapshot(settings: Record<string, unknown>): void {
@@ -292,252 +275,128 @@ export class KeelAgentDriver extends BaseAgentDriver {
 	}
 
 	override async getSkills(): Promise<Array<{ name: string; description: string; filePath?: string }>> {
-		return discoverSkillSummaries({ cwd: this.cwd, agentDir: this.options.agentDir });
+		return this.contextSource()
+			.skills({ cwd: this.cwd, agentDir: this.options.agentDir })
+			.map((s) => ({ ...s }));
+	}
+
+	/** 上下文来源端口（默认本地磁盘）：换实现（设置注入 / 远程工作区）不用改驱动。 */
+	private contextSource(): PromptContextSource {
+		return this.options.contextSource ?? fsPromptContextSource;
 	}
 
 	private readSettings(): KeelRuntimeSettings {
 		return this.liveSettingsOverride ?? this.options.getSettings?.() ?? {};
 	}
 
+	/**
+	 * 未启动时的服务面：按 Profile 的 `provides`（注册契约）算。
+	 * 工具面不猜——工具名只能从注册表读，猜出来就又是“声明”。
+	 */
+	private resolvePlannedServices(): readonly string[] {
+		if (!this.plannedServices) {
+			const { base, patches } = this.buildProfilePlan();
+			const enabled = resolveProfile(base, patches).rows.filter((row) => row.enabled);
+			this.plannedServices = [...new Set(enabled.flatMap((row) => row.provides))];
+		}
+		return this.plannedServices;
+	}
+
+	/** Profile 装配计划（纯构造，无副作用）：host 启动与「未启动时的能力面」共用同一份。 */
+	private buildProfilePlan(): KeelPlan {
+		if (this.profilePlan) return this.profilePlan;
+		this.profilePlan = buildKeelPlan({
+			cwd: this.cwd,
+			...(this.options.agentDir ? { agentDir: this.options.agentDir } : {}),
+			...(this.options.dataDir ? { dataDir: this.options.dataDir } : {}),
+			...(this.options.remote ? { remote: this.options.remote } : {}),
+			...(this.options.sandbox ? { sandboxRoot: this.options.sandbox.root } : {}),
+			...(this.options.transport ? { transport: this.options.transport } : {}),
+			hostTools: () => this.internalHostTools,
+			...(this.options.getExternalTools ? { externalTools: this.options.getExternalTools } : {}),
+			...(this.options.planModePolicy ? { planModePolicy: this.options.planModePolicy } : {}),
+			...(this.options.delegateModePolicy ? { delegateModePolicy: this.options.delegateModePolicy } : {}),
+			...(this.options.approvalDecider ? { approvalDecider: this.options.approvalDecider } : {}),
+			approvals: this.approvals,
+			subagents: this.subagents,
+			leases: sharedLeases,
+			session: () => this.session,
+			host: () => this.host,
+			model: () => this.modelRef,
+			sink: () => this.activeSink,
+		});
+		return this.profilePlan;
+	}
+
 	private async ensureHost(): Promise<PluginHost> {
 		if (this.host) return this.host;
-		const base = createDefaultKeelPlugins({
-			cwd: this.cwd,
-			transport: { agentDir: this.options.agentDir },
-		});
-		const hostToolSource = createHostToolSource(() => this.collectHostTools());
-		const patches = [
-			{
-				source: "keel-driver",
-				...(this.options.transport ? { disable: ["transport-pi-ai"] } : {}),
-				insert: [
-					createToolSearchPlugin({
-						onPromote: (_sid, names) => {
-							this.session?.promoteTools(names);
-						},
-					}),
-					createCodemodePlugin(),
-					hostToolSource.plugin,
-					createSubagentPlugin({
-						getHost: () => this.host!,
-						getModel: () => this.modelRef ?? { provider: "pending", id: "default" },
-						getCwd: () => this.cwd,
-						callbacks: {
-							onStart: (info) => {
-								const childSink = this.activeSink?.onSubagentSpawned?.({
-									sessionId: info.sessionId,
-									parentSessionId: info.parentSessionId,
-									title: info.title,
-									description: info.task,
-									cwd: this.cwd,
-									state: { state: "running" },
-								});
-								if (childSink) this.subagentSinks.set(info.sessionId, childSink);
-							},
-							onEvent: (subId, ev) => {
-								const childSink = this.subagentSinks.get(subId);
-								if (!childSink) return;
-								if (ev.type === "text_delta") childSink.onTextDelta(ev.delta);
-								else if (ev.type === "thinking_delta") childSink.onThinkingDelta(ev.delta);
-								else if (ev.type === "tool_exec_start") childSink.onToolStart(ev.callId, ev.name, ev.args);
-								else if (ev.type === "tool_exec_end") {
-									const text = ev.result.content
-										.map((b) => (b.type === "text" ? b.text : ""))
-										.filter(Boolean)
-										.join("\n");
-									childSink.onToolEnd(ev.callId, ev.result.isError ? { error: text } : { output: text });
-								}
-							},
-							onEnd: (info) => {
-								const childSink = this.subagentSinks.get(info.sessionId);
-								if (childSink) {
-									childSink.onState({
-										sessionId: info.sessionId,
-										parentSessionId: this.session?.id ?? "",
-										state: { state: info.ok ? "completed" : "failed" },
-									});
-									this.subagentSinks.delete(info.sessionId);
-								}
-							},
-						},
-					}),
-					createApprovalPlugin({
-						decide: (call) => {
-							const s = this.readSettings();
-							if (s.toolApprovalEnabled === false) return "allow";
-							const sink = this.activeSink;
-							if (!sink?.supportsApproval || !sink.onApprovalRequest) {
-								return "allow";
-							}
-							const requestId = randomUUID();
-							return new Promise<ApprovalDecision>((resolve) => {
-								const onAbort = () => {
-									this.pendingApprovals.delete(requestId);
-									resolve({ allow: false, reason: "Aborted" });
-								};
-								call.signal.addEventListener("abort", onAbort, { once: true });
-								this.pendingApprovals.set(requestId, (decision) => {
-									call.signal.removeEventListener("abort", onAbort);
-									resolve(decision);
-								});
-								sink.onApprovalRequest!(requestId, call.tool.name, { ...call.args });
-							});
-						},
-					}),
-					createAskUserPlugin({
-						ask: async (questions, signal) => {
-							const sink = this.activeSink;
-							if (!sink?.onAskUserQuestions) {
-								return { answers: {}, cancelled: true };
-							}
-							const uiQuestions: UiQuestion[] = questions.map((q) => ({
-								id: q.id,
-								question: q.question,
-								...(q.header ? { header: q.header } : {}),
-								...(q.multiSelect !== undefined ? { multiSelect: q.multiSelect } : {}),
-								...(q.options
-									? {
-											options: q.options.map((o) => ({
-												label: o.label,
-												...(o.description ? { description: o.description } : {}),
-											})),
-										}
-									: {}),
-							}));
-							const res = await sink.onAskUserQuestions(uiQuestions, signal);
-							if (!res || !Array.isArray(res)) {
-								return { answers: {}, cancelled: true };
-							}
-							const answers: Record<string, string | string[]> = {};
-							for (const item of res) {
-								if (item.custom?.trim()) {
-									answers[item.id] =
-										item.selected.length > 0 ? [...item.selected, item.custom.trim()] : item.custom.trim();
-								} else if (item.selected.length === 1) {
-									answers[item.id] = item.selected[0]!;
-								} else {
-									answers[item.id] = item.selected;
-								}
-							}
-							return { answers, cancelled: false };
-						},
-					}),
-				],
+		const plan = this.buildProfilePlan();
+		const { host } = await startKeelEngine(plan, {
+			planMode: this.planMode,
+			delegateMode: this.delegateMode,
+			...(this.options.transport ? { transport: this.options.transport } : {}),
+			slots: {
+				// `replace` 且填了自定义文案时，计划模式提示词就是整个系统提示词（与设置页语义一致）。
+				soul: () => (this.planPromptReplacesSoul() ? "" : this.buildPromptState().effectiveSystemPrompt),
+				planMode: () => {
+					if (!this.planMode || !this.options.planModePolicy) return "";
+					const s = this.readSettings();
+					return this.options.planModePolicy.prompt(
+						s.planModePromptMode === "replace" ? "replace" : "append",
+						s.planModePrompt ?? "",
+					);
+				},
+				delegateMode: () => {
+					if (!this.delegateMode || !this.options.delegateModePolicy) return "";
+					return this.options.delegateModePolicy.prompt();
+				},
 			},
-		];
-		const host = new PluginHost(base, patches);
-		if (this.options.transport) {
-			host.preProvide("transport", this.options.transport);
-		}
-		await host.start();
-		this.host = host;
-		this.hostToolSource = hostToolSource;
-
-		// 动态系统提示词槽位：与设置页「系统提示词」编辑器共用同一份模板与槽位单源。
-		const composer = host.get("promptComposer");
-		composer.addSlot({
-			id: "keel-soul",
-			priority: 10,
-			render: () => this.buildPromptState().effectiveSystemPrompt,
 		});
-
+		this.host = host;
+		this.hostToolSource = plan.hostToolSource;
+		this.planGate = plan.planGate;
+		this.delegateGate = plan.delegateGate;
 		this.syncAppendixSlot();
 		return host;
 	}
 
-	private buildPromptState(): {
-		promptSourceDefaults: Record<string, string>;
-		effectiveSystemPrompt: string;
-		toolsSchema: string;
-	} {
+	private planPromptReplacesSoul(): boolean {
 		const s = this.readSettings();
-		const cwd = this.cwd.replace(/\\/g, "/");
+		return this.planMode && s.planModePromptMode === "replace" && Boolean(s.planModePrompt?.trim());
+	}
+
+	/** 本轮工具策略：禁用 / 延迟加载 / codemode-only，与 `syncSessionPolicy` 同源。 */
+	private promptToolPolicy(s: KeelRuntimeSettings): ToolPolicy {
 		const disabled = this.disabledToolNames(s);
 		const onDemand = s.toolLazyLoading ? [...(s.toolOnDemandTools ?? [])] : [];
-		const codemodeOnly = s.codemodeMode === "only";
-
-		const allKnownTools: Array<{ name: string; description?: string; parameters?: unknown }> = this.host
-			? this.host
-					.get("tools")
-					.listAll()
-					.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }))
-			: DEFAULT_TOOL_DESCRIPTIONS.map((t) => ({ name: t.name, description: t.description }));
-
-		let schemas: Array<{ name: string; description?: string; parameters?: unknown }> = [];
-		if (this.host) {
-			try {
-				const resolved = this.host.get("tools").resolveActive({
-					...(disabled.length > 0 ? { disabled } : {}),
-					...(onDemand.length > 0 ? { onDemand } : {}),
-					...(codemodeOnly ? { codemodeOnly: true } : {}),
-				});
-				schemas = resolved.schemas.map((t) => ({
-					name: t.name,
-					description: t.description,
-					parameters: t.parameters,
-				}));
-			} catch {}
-		} else {
-			const onDemandSet = new Set(onDemand);
-			schemas = allKnownTools.filter((t) => {
-				if (disabled.includes(t.name)) return false;
-				if (codemodeOnly && t.name !== "codemode" && t.name !== "tool_search") return false;
-				if (onDemandSet.has(t.name)) return false;
-				return true;
-			});
-		}
-
-		const toolSnippets: Record<string, string> = {};
-		for (const t of allKnownTools) {
-			if (t.description?.trim()) toolSnippets[t.name] = t.description.trim();
-		}
-
-		const lazyOn = Boolean(s.toolLazyLoading);
-		const disabledSet = new Set(disabled);
-		const catalogTools = lazyOn ? onDemand.filter((n) => !disabledSet.has(n)) : undefined;
-
-		const discovered = discoverPromptContextFiles({ cwd: this.cwd, agentDir: this.options.agentDir });
-		const disabledSkills = new Set(s.disabledSkills ?? []);
-		const skills = discoverSkillSummaries({ cwd: this.cwd, agentDir: this.options.agentDir }).filter(
-			(sk) => !disabledSkills.has(sk.name),
-		);
-
-		const promptSourceDefaults: Record<string, string> = resolveSectionTexts({
-			cwd,
-			systemPromptFile: discovered.systemPromptFile,
-			builtinSoul: BUILTIN_SOUL,
-			selectedTools: schemas.map((t) => t.name),
-			...(lazyOn ? { lazy: true, catalogTools } : {}),
-			toolSnippets,
-			appendFiles: [...discovered.appendFiles],
-			markersGuidance: "",
-			contextFiles: discovered.contextFiles.map((f) => ({ path: f.path, content: f.content })),
-			skills: skills.map((sk) => ({
-				name: sk.name,
-				description: sk.description,
-				filePath: sk.filePath,
-			})),
-		});
-
-		const template = s.promptTemplate?.trim() ? s.promptTemplate : DEFAULT_PROMPT_TEMPLATE;
-		const disabledTokens = s.promptDisabled !== undefined ? [...s.promptDisabled] : [...DEFAULT_PROMPT_DISABLED];
-		const custom = s.customSystemPrompt?.trim() ?? "";
-
-		let effectiveSystemPrompt: string;
-		if (s.promptMode === "replace" && custom) {
-			effectiveSystemPrompt = custom;
-		} else {
-			const rendered = renderPromptTemplate(template, promptSourceDefaults, s.promptOverrides, disabledTokens)
-				.replace(/\n{3,}/g, "\n\n")
-				.trim();
-			effectiveSystemPrompt = custom ? `${rendered}\n\n${custom}` : rendered;
-		}
-
 		return {
-			promptSourceDefaults,
-			effectiveSystemPrompt,
-			toolsSchema: buildToolsSchemaText(schemas),
+			...(disabled.length > 0 ? { disabled } : {}),
+			...(onDemand.length > 0 ? { onDemand } : {}),
+			...(s.codemodeMode === "only" ? { codemodeOnly: true } : {}),
 		};
+	}
+
+	/** 提示词组装本身是纯函数（`keel-prompt.ts`）；这里只负责取设置、注册面快照与上下文发现。 */
+	private buildPromptState(): KeelPromptState {
+		const s = this.readSettings();
+		const policy = this.promptToolPolicy(s);
+		const snapshot = collectPromptToolSnapshot({
+			...(this.host ? { registry: this.host.get("tools") } : {}),
+			policy,
+			fallback: BUILTIN_TOOL_SUMMARY,
+		});
+		const disabledSkills = new Set(s.disabledSkills ?? []);
+		const skills = this.contextSource()
+			.skills({ cwd: this.cwd, agentDir: this.options.agentDir })
+			.filter((skill) => !disabledSkills.has(skill.name));
+		return buildKeelPrompt({
+			settings: s,
+			cwd: this.cwd,
+			disabledTools: policy.disabled ?? [],
+			tools: snapshot,
+			context: this.contextSource().discover({ cwd: this.cwd, agentDir: this.options.agentDir }),
+			skills,
+		});
 	}
 
 	override getPromptPreview(): {
@@ -565,8 +424,7 @@ export class KeelAgentDriver extends BaseAgentDriver {
 	}
 
 	private transcriptFileOf(sessionId: string): string | null {
-		if (!this.options.dataDir) return null;
-		return join(this.options.dataDir, "keel-sessions", `${sessionId}.jsonl`);
+		return transcriptPathOf(this.options.dataDir, sessionId);
 	}
 
 	private async resolveActiveModel(host: PluginHost): Promise<ModelRef> {
@@ -580,54 +438,34 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		return this.modelRef;
 	}
 
-	/**
-	 * 引擎侧禁用名单：只对**引擎原生工具**成立。
-	 *
-	 * 宿主工具的上游（`UniversalSession` 的工具桥选单）已经按同一份配置筛过一次；这里再筛就是第二道门——
-	 * `toolBridgeByEngine.keel` 一旦与全局设置分叉，就会出现「设置页开着、引擎里关掉」的谎。
-	 */
 	private disabledToolNames(s: KeelRuntimeSettings): string[] {
-		const hostNames = new Set(this.internalHostTools.map((tool) => tool.name));
-		return [
-			...new Set([
-				...(s.disabledAgentTools ?? []),
-				...(s.disabledPluginTools ?? []),
-				...(this.options.getDisabledTools?.() ?? []),
-			]),
-		].filter((name) => !hostNames.has(name));
+		return resolveDisabledTools({
+			settings: s,
+			hostToolNames: this.internalHostTools.map((tool) => tool.name),
+			extraDisabled: this.options.getDisabledTools?.() ?? [],
+		});
 	}
 
 	private syncSessionPolicy(session: AgentSession): void {
 		const s = this.readSettings();
-		const disabled = this.disabledToolNames(s);
-		const onDemand = s.toolLazyLoading ? [...(s.toolOnDemandTools ?? [])] : [];
-		const codemodeOnly = s.codemodeMode === "only";
-		session.setPolicy({
-			...(disabled.length > 0 ? { disabled } : {}),
-			...(onDemand.length > 0 ? { onDemand } : {}),
-			...(codemodeOnly ? { codemodeOnly: true } : {}),
-		});
+		session.setPolicy(buildToolPolicy({ settings: s, disabled: this.disabledToolNames(s) }));
 	}
 
 	private createSessionInstance(host: PluginHost, sessionId: string, transcript: Transcript): AgentSession {
-		const model = this.modelRef ?? { provider: "pending", id: "default" };
-		const session = new AgentSession({
+		const settings = this.readSettings();
+		return createKeelSession({
 			id: sessionId,
 			cwd: this.cwd,
 			host,
-			model,
+			model: this.modelRef,
 			thinkingLevel: this.thinkingLevel,
 			transcript,
-			getContextSettings: () => {
-				const s = this.readSettings();
-				return {
-					softCapTokens: s.softCapTokens,
-					autoCompactionInstructions: s.autoCompactionInstructions,
-				};
-			},
+			policy: buildToolPolicy({ settings, disabled: this.disabledToolNames(settings) }),
+			getContextSettings: () => ({
+				softCapTokens: this.readSettings().softCapTokens,
+				autoCompactionInstructions: this.readSettings().autoCompactionInstructions,
+			}),
 		});
-		this.syncSessionPolicy(session);
-		return session;
 	}
 
 	override async listModels(): Promise<DriverModelInfo[]> {
@@ -669,27 +507,19 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		editedParams?: Record<string, unknown>,
 		reason?: string,
 	): Promise<boolean> {
-		const resolver = this.pendingApprovals.get(requestId);
-		if (!resolver) return false;
-		this.pendingApprovals.delete(requestId);
-		if (decision === "approve") {
-			resolver("allow");
-		} else if (decision === "edit") {
-			resolver({ allow: true, ...(editedParams ? { editedArgs: editedParams } : {}) });
-		} else {
-			resolver({ allow: false, reason });
-		}
-		return true;
+		return this.approvals.respond(requestId, decision, editedParams, reason);
 	}
 
 	override async createSession(): Promise<string> {
 		const host = await this.ensureHost();
 		await this.session?.dispose();
 		const sessionId = randomUUID();
-		const file = this.transcriptFileOf(sessionId);
-		const transcript = file
-			? await Transcript.create(file, { sessionId, cwd: this.cwd, leases: sharedLeases, owner: sessionId })
-			: Transcript.inMemory({ sessionId, cwd: this.cwd });
+		const transcript = await createTranscript({
+			dataDir: this.options.dataDir,
+			sessionId,
+			cwd: this.cwd,
+			leases: sharedLeases,
+		});
 		this.session = this.createSessionInstance(host, sessionId, transcript);
 		return sessionId;
 	}
@@ -698,39 +528,30 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		const host = await this.ensureHost();
 		if (this.session?.id === sessionId) return;
 		await this.session?.dispose();
-		const file = this.transcriptFileOf(sessionId);
-		const transcript = file
-			? await Transcript.open(file, { leases: sharedLeases, owner: sessionId })
-			: Transcript.inMemory({ sessionId, cwd: this.cwd });
+		const transcript = await resumeTranscript({
+			dataDir: this.options.dataDir,
+			sessionId,
+			cwd: this.cwd,
+			leases: sharedLeases,
+		});
 		this.session = this.createSessionInstance(host, sessionId, transcript);
 	}
 
 	override async forkSession(sessionId: string, atEntryId?: number): Promise<string> {
-		const sourceTranscript =
-			this.session?.id === sessionId && this.session.transcript
-				? this.session.transcript
-				: this.transcriptFileOf(sessionId)
-					? await Transcript.open(this.transcriptFileOf(sessionId)!)
-					: null;
-		if (!sourceTranscript) return "";
-		const ownSource = sourceTranscript !== this.session?.transcript;
-		try {
-			const entries = sourceTranscript.getBranchPath();
-			const targetEntry =
-				typeof atEntryId === "number" && atEntryId >= 0 && atEntryId < entries.length
-					? entries[atEntryId]
-					: entries[entries.length - 1];
-			if (!targetEntry) return "";
-			const newId = randomUUID();
-			const targetFile = this.transcriptFileOf(newId);
-			if (!targetFile) return "";
-			const forked = await sourceTranscript.fork(targetEntry.id, targetFile);
-			const forkedId = forked.sessionId;
-			forked.release();
-			return forkedId;
-		} finally {
-			if (ownSource) sourceTranscript.release();
-		}
+		// 当前会话的转录是借来的（borrowed），落盘那份读进来后归 forkTranscript 还租约。
+		// 端口带可选 `fork`：当前会话直接借它的转录，不再另存一份具体类引用。
+		const own = this.session?.id === sessionId ? (this.session.transcriptStore ?? null) : null;
+		// 不是当前会话时从磁盘读一份（不占租约：只读分支路径，分叉目标由 forkTranscript 新建）。
+		const file = this.transcriptFileOf(sessionId);
+		const source = own ?? (file ? await Transcript.open(file) : null);
+		if (!source) return "";
+		return forkTranscript({
+			source,
+			borrowed: Boolean(own),
+			newSessionId: randomUUID(),
+			dataDir: this.options.dataDir,
+			atEntryId,
+		});
 	}
 
 	override async getSlashCommands(): Promise<SlashCommandInfo[]> {
@@ -792,74 +613,36 @@ export class KeelAgentDriver extends BaseAgentDriver {
 		const model = await this.resolveActiveModel(host);
 		session.setModel(model);
 		this.syncSessionPolicy(session);
-		this.activeSink = sink;
-
-		const unsubMeter = session.meter.subscribe((snap) => {
-			if (snap.contextTokens !== null) {
-				sink.onUsageUpdate?.({
-					contextTokens: snap.contextTokens,
-					contextWindow: snap.contextWindow,
-				});
-			}
+		await runKeelTurn({
+			session,
+			sink,
+			model,
+			prompt,
+			...(attachments ? { attachments } : {}),
+			setActiveSink: (next) => {
+				this.activeSink = next;
+			},
 		});
-		const initialSnap = session.meter.getSnapshot();
-		if (initialSnap.contextTokens !== null) {
-			sink.onUsageUpdate?.({
-				contextTokens: initialSnap.contextTokens,
-				contextWindow: initialSnap.contextWindow,
-			});
-		}
+	}
 
-		const unsub = session.subscribe((ev: TurnEvent) => {
-			if (ev.type === "text_delta") {
-				sink.onTextDelta(ev.delta);
-			} else if (ev.type === "thinking_delta") {
-				sink.onThinkingDelta(ev.delta);
-			} else if (ev.type === "tool_exec_start") {
-				sink.onToolStart(ev.callId, ev.name, ev.args);
-			} else if (ev.type === "tool_exec_end") {
-				const text = ev.result.content
-					.map((b) => (b.type === "text" ? b.text : ""))
-					.filter(Boolean)
-					.join("\n");
-				sink.onToolEnd(ev.callId, ev.result.isError ? { error: text } : { output: text });
-			}
-		});
-
-		try {
-			const userInput = buildUserContent(prompt, attachments);
-			const result = await session.submit(userInput);
-			if (result.finalMessage?.stopReason === "error" && result.finalMessage.errorMessage) {
-				sink.onError(result.finalMessage.errorMessage);
-			} else if (result.maxStepsReached) {
-				sink.onError(`Reached max tool steps limit (${result.steps}).`);
-			}
-			const usagePayload = session.meter.finishTurn();
-			sink.onTurnComplete({
-				model: `${model.provider}/${model.id}`,
-				...(usagePayload ? { usage: usagePayload } : {}),
-			});
-		} catch (error) {
-			sink.onError(error instanceof Error ? error : String(error));
-		} finally {
-			unsub();
-			unsubMeter();
-			if (this.activeSink === sink) {
-				this.activeSink = null;
-			}
-		}
+	/**
+	 * 轮中注入：走的是同一条投递门（`submit(…, "steer")`），不是旁路开关。
+	 *
+	 * 相位判定与投递必须在**同一拍**完成（中间没有 await）：否则一轮刚好收口时会变成
+	 * “回执已注入、实际开了新一轮”，宿主又回落一次，同一段话会被投两遍。
+	 */
+	override async steer(prompt: string, attachments?: PromptAttachment[]): Promise<SteerOutcome> {
+		return steerKeelSession(this.session, prompt, attachments);
 	}
 
 	override async abort(): Promise<void> {
+		this.approvals.cancelAll("Aborted");
 		this.session?.abort();
 	}
 
 	override async dispose(): Promise<void> {
-		for (const [, resolve] of this.pendingApprovals) {
-			resolve({ allow: false, reason: "Driver disposed" });
-		}
-		this.pendingApprovals.clear();
-		this.subagentSinks.clear();
+		this.approvals.cancelAll("Driver disposed");
+		this.subagents.clear();
 		this.activeSink = null;
 		this.appendixCleanup?.();
 		this.appendixCleanup = null;

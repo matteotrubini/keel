@@ -1,1 +1,1 @@
-export * from "../../../packages/keel/src/markers/builtins/rename.js";
+export * from "../../core/runtime/markers/builtins/rename.js";

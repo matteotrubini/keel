@@ -2075,7 +2075,7 @@ describe("QQ 真实事件形状（无插件侧 runId）", () => {
  */
 describe("真实发射器 → QQ 桥接（端到端）", () => {
 	it("pi 引擎一轮：agent_start / agent_end 能变成 QQ 回包", async () => {
-		const { subscribePluginSessionEvents } = await import("../../packages/keel/src/app/plugin-engine-hooks.js");
+		const { subscribePluginSessionEvents } = await import("../../server/core/runtime/app/plugin-engine-hooks.js");
 		const accountId = peerAccountId("dm:u9");
 		const conv = { id: "c-e2e", meta: {} } as any;
 		const chat = vi.fn(async () => ({

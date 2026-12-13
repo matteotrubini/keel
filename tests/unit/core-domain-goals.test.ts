@@ -2,16 +2,16 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { ChatModePort, GoalRunPort } from "../../packages/keel/src/contracts/goals.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { ChatModePort, GoalRunPort } from "../../server/core/runtime/contracts/goals.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 import {
 	PlanStore,
 	clampGoalRounds,
 	createGoalHandlers,
 	mergeGoalPrefs,
 	type GoalHandlers,
-} from "../../packages/keel/src/domains/goals/index.js";
+} from "../../server/core/runtime/domains/goals/index.js";
 import { createFakeSettingsStore, type FakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 const dirs: string[] = [];

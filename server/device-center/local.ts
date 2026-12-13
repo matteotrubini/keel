@@ -22,7 +22,7 @@ import { composeBotSystemPrompt, resolveBotPromptSections } from "./bot-prompt.j
 import { getBotExecutionInstructions } from "./execution-instructions.js";
 import { BUILTIN_SOUL, resolveSectionTexts } from "../prompt-composer.js";
 import { buildPlatformConstraints } from "../platform-constraints.js";
-import { isRemoteWorkspaceUri } from "../../packages/keel/src/remote-workspace.js";
+import { isRemoteWorkspaceUri } from "../core/runtime/remote-workspace.js";
 import { formatCwdForPrompt } from "../remote-ssh-service.js";
 import { appendIdentityChange } from "./bot-identity.js";
 import { exportBotHome, importBotHome, parseBotHomeBundle } from "./bot-home.js";

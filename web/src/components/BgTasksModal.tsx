@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FiChevronDown, FiChevronRight, FiLayers, FiRefreshCw, FiSquare, FiX } from "react-icons/fi";
-import { JOB_TASK_PREFIX } from "../../../packages/keel/src/protocol-background.js";
+import { JOB_TASK_PREFIX } from "../../../server/core/runtime/protocol-background.js";
 import type { BgServer, UiPluginInfo } from "../types";
 import type { BgTaskEntry } from "../bg-task-entry";
 import { bgTaskStatusDotClass, bgTaskStatusKey } from "../bg-task-entry";

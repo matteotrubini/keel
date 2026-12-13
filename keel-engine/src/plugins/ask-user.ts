@@ -1,4 +1,5 @@
 import type { PluginDef } from "../kernel/types.js";
+import { BUILTIN_TOOL_DESCRIPTIONS } from "../../../server/core/contracts/tool-descriptions.js";
 import { textResult } from "../runtime/tool-registry.js";
 
 export interface AskUserQuestionOption {
@@ -36,9 +37,9 @@ export function createAskUserPlugin(options: AskUserPluginOptions): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "ask_user_question",
+					capabilities: [],
 					namespace: "core",
-					description: "Ask the user one or more structured questions and wait for their answers.",
-					readOnly: true,
+					description: BUILTIN_TOOL_DESCRIPTIONS.ask_user_question,
 					parameters: {
 						type: "object",
 						properties: {

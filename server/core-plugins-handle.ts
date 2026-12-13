@@ -1,4 +1,4 @@
-import type { McpServerInventory } from "../packages/keel/src/contracts/plugins.js";
+import type { McpServerInventory } from "./core/runtime/contracts/plugins.js";
 
 /**
  * 宿主侧「插件 / MCP 面」的现成句柄（进程内一份登记表，后登记的赢）。

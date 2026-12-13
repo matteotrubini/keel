@@ -1,1 +1,1 @@
-export * from "../../../packages/keel/src/markers/builtins/action.js";
+export * from "../../core/runtime/markers/builtins/action.js";

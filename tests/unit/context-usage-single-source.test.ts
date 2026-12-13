@@ -3,7 +3,7 @@
  *
  * 同一条不变量「已用 / 窗口 × 100」曾经三处各写一遍，且已经不一致：
  * pi 侧 `(tokens / window) * 100`（能显示 107% 与小数），通用引擎两处取整 + 夹 100。
- * 现在算法只许住在 `packages/keel/src/context-usage.ts`。
+ * 现在算法只许住在 `server/core/runtime/context-usage.ts`。
  *
  * 客户端（ContextUsage / BarStatusItems）不在守卫范围：它的分母是「软上限与窗口取小」，
  * 是另一条不变量，本来就该自己算。
@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { contextUsagePercent } from "../../packages/keel/src/context-usage-percent.js";
+import { contextUsagePercent } from "../../server/core/runtime/context-usage-percent.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -20,7 +20,7 @@ function source(rel: string): string {
 	return readFileSync(join(ROOT, rel), "utf8");
 }
 
-const CONSUMERS = ["packages/keel/src/adapters/sdk/session-stats.ts", "server/universal/universal-session.ts"];
+const CONSUMERS = ["server/core/runtime/adapters/sdk/session-stats.ts", "server/universal/universal-session.ts"];
 
 describe("上下文占用百分比：单源", () => {
 	it("算法语义（取整 / 夹 100 / 拿不到就 null）", () => {

@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const openTurnSession = vi.fn();
 
-vi.mock("../../packages/keel/src/adapters/sdk/index.js", () => ({
+vi.mock("../../server/core/runtime/adapters/sdk/index.js", () => ({
 	openTurnSession: (...args: unknown[]) => openTurnSession(...args),
 }));
 
 const { SessionRegistry, SessionHeldError, SessionUnavailableError } =
-	await import("../../packages/keel/src/app/session-registry.js");
-const { Conversation } = await import("../../packages/keel/src/kernel/conversation/index.js");
-const { TranscriptClaims } = await import("../../packages/keel/src/app/transcript-claims.js");
+	await import("../../server/core/runtime/app/session-registry.js");
+const { Conversation } = await import("../../server/core/runtime/kernel/conversation/index.js");
+const { TranscriptClaims } = await import("../../server/core/runtime/app/transcript-claims.js");
 
 function makeConv(overrides: Partial<{ id: string; sessionFile: string }> = {}) {
 	return new Conversation({

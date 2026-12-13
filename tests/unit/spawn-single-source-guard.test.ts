@@ -52,7 +52,7 @@ const hits = scanned.flatMap((file) => {
 	}));
 });
 
-describe("子进程只走三个出口（server/ + packages/keel/src）", () => {
+describe("子进程只走三个出口（server/ + server/core/runtime）", () => {
 	it("扫描器本身可靠：注释/字符串/模板里的调用不算，真实调用要抓到", () => {
 		const sample = [
 			'// spawn("x") 注释里不算',

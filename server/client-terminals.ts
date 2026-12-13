@@ -3,7 +3,7 @@ import type { ClientMessage, ServerMessage, TerminalInfo } from "./protocol.js";
 import { TerminalManager } from "./terminals.js";
 import { handleTerminalMessage } from "./dispatch-domain-handlers.js";
 import type { NativeCliPasteContext } from "./native-cli.js";
-import type { DispatchSession } from "../packages/keel/src/engine-service.js";
+import type { DispatchSession } from "./core/runtime/engine-service.js";
 
 export interface ClientTerminalContext {
 	getCwd: () => string;

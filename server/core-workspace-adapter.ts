@@ -1,8 +1,8 @@
 import { homedir } from "node:os";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { WorkspaceHostPort, WorkspaceTarget } from "../packages/keel/src/contracts/workspace.js";
-import { isRemoteWorkspaceUri, resolveWorkspaceSessionDir } from "../packages/keel/src/remote-workspace.js";
+import type { WorkspaceHostPort, WorkspaceTarget } from "./core/runtime/contracts/workspace.js";
+import { isRemoteWorkspaceUri, resolveWorkspaceSessionDir } from "./core/runtime/remote-workspace.js";
 
 export interface CoreWorkspaceOptions {
 	/** `client-state.json` 所在目录（远程工作区的 SDK 会话落 `dataDir/sessions-workspace/...`）。 */
@@ -34,7 +34,7 @@ async function resolveLocalTarget(input: string, from: string): Promise<Workspac
  * 宿主侧工作区适配器：只补内核不知道的两件事——**目标怎么解析**与**换完之后的宿主收尾**。
  *
  * 重绑链（释放旧会话 → 在新 cwd 建会话 → 重算快照/推帧 → 失败回滚）在 keel 里只有一份
- * （`packages/keel/src/domains/sessions/rebind.ts`），这里不重复实现它。
+ * （`server/core/runtime/domains/sessions/rebind.ts`），这里不重复实现它。
  */
 export function createCoreWorkspace(options: CoreWorkspaceOptions = {}): WorkspaceHostPort {
 	return {

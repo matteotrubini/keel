@@ -1,7 +1,7 @@
 import type { UiMessage } from "../protocol.js";
 import type { SubagentState } from "../subagents.js";
 import type { SubagentTemplate } from "../subagent-templates.js";
-import type { ContextWindowSource } from "../../packages/keel/src/context-usage-percent.js";
+import type { ContextWindowSource } from "../core/runtime/context-usage-percent.js";
 
 export interface UniversalConversationStats {
 	tokens: {
@@ -35,6 +35,14 @@ export interface UniversalConversation {
 	messages: UiMessage[];
 	pinned?: boolean;
 	isEphemeral?: boolean;
+	/** 计划模式开关（每对话一份；与 pi 的 chat-modes 同语义，由 `set_plan_mode` 拨）。 */
+	planMode?: boolean;
+	/** 委派（审查者）模式开关（每对话一份；与 pi 的 chat-modes 同语义，由 `set_delegate_mode` 拨）。 */
+	delegateMode?: boolean;
+	/** 审查者模式绑定的常驻执行对话 id（派活复用；对话被删则重开一个）。 */
+	delegateConvId?: string;
+	/** 接续自哪条对话 / 哪个引擎（跨引擎交接的出处，UI 用于显示徽标）。 */
+	handoffFrom?: { conversationId: string; engine: string; at: number };
 	stats?: UniversalConversationStats;
 
 	isSubagent?: boolean;

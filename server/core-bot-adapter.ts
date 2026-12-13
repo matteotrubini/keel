@@ -1,4 +1,4 @@
-import type { BotChatPort, BotChatTarget } from "../packages/keel/src/contracts/bots.js";
+import type { BotChatPort, BotChatTarget } from "./core/runtime/contracts/bots.js";
 import { agentBotToolAvailable, makeAgentBotTool } from "./device-center/bot-creation-tool.js";
 import { deviceTaskToolFace } from "./device-center/bot-tool-face.js";
 import {

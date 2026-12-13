@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/versioned-doc.js";
+export * from "./core/runtime/versioned-doc.js";

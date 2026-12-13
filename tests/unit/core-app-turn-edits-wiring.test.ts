@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { ClientRuntime, type ClientRuntimeOptions } from "../../packages/keel/src/app/client-runtime.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { PluginsPort } from "../../packages/keel/src/contracts/plugins.js";
-import type { TurnEntry } from "../../packages/keel/src/contracts/turns.js";
+import { ClientRuntime, type ClientRuntimeOptions } from "../../server/core/runtime/app/client-runtime.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { PluginsPort } from "../../server/core/runtime/contracts/plugins.js";
+import type { TurnEntry } from "../../server/core/runtime/contracts/turns.js";
 import type { ServerMessage } from "../../server/protocol.js";
 
 function fakeClock(): ClockPort & { advance(ms: number): void } {

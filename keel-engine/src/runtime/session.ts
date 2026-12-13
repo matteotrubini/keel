@@ -1,15 +1,17 @@
-import { randomUUID } from "node:crypto";
+import { systemClock, systemIds, type Clock, type IdFactory } from "./clock.js";
 import type { PluginContext } from "../kernel/types.js";
 import type { PluginHost } from "../kernel/host.js";
 import type { CoreContentBlock, CoreMessage, ModelRef, ThinkingLevel } from "../transport/types.js";
 import type { ToolPolicy } from "./tool-registry.js";
-import type { Transcript, TranscriptMessageEntry } from "./transcript.js";
+import type { TranscriptMessageEntry, TranscriptStore } from "./transcript.js";
 import { SessionMeter } from "./meter.js";
+import { deliveryMode, type DeliveryKind, type SessionPhase } from "./delivery-gate.js";
 import { runTurnLoop, type TurnEvent, type TurnLoopResult } from "./turn-loop.js";
 
-export type SessionPhase = "idle" | "running" | "compacting" | "retiring" | "retired";
+export type { SessionPhase };
 
-export type SubmitMode = "prompt" | "steer" | "follow_up";
+/** 投递类型（与投递门的 `DeliveryKind` 同一份）。 */
+export type SubmitMode = DeliveryKind;
 
 export class SessionRetiredError extends Error {
 	readonly code = "session_retired";
@@ -28,6 +30,9 @@ export interface SessionContextSettings {
 }
 
 export interface SessionOptions {
+	/** 时间 / id 注入（重放可复现）；不传就是系统时钟与随机 id。 */
+	readonly clock?: Clock;
+	readonly ids?: IdFactory;
 	readonly id?: string;
 	readonly cwd?: string;
 	readonly host: PluginHost;
@@ -36,7 +41,7 @@ export interface SessionOptions {
 	readonly model: ModelRef;
 	readonly thinkingLevel?: ThinkingLevel;
 	readonly policy?: ToolPolicy;
-	readonly transcript?: Transcript;
+	readonly transcript?: TranscriptStore;
 	readonly initialMessages?: readonly CoreMessage[];
 	readonly maxSteps?: number;
 	/** 上下文溢出时是否自动调用 compactor 压缩并重试一次（默认 true）。 */
@@ -62,10 +67,11 @@ interface PendingIntent {
 export class AgentSession {
 	readonly id: string;
 	readonly cwd?: string;
-	readonly transcript?: Transcript;
+	readonly transcript?: TranscriptStore;
 	readonly ctx: PluginContext;
 	readonly meter = new SessionMeter();
 	private readonly host: PluginHost;
+	private readonly clock: Clock;
 	private readonly messages: CoreMessage[];
 	private readonly listeners = new Set<(event: TurnEvent) => void>();
 	private readonly steerQueue: CoreMessage[] = [];
@@ -79,10 +85,16 @@ export class AgentSession {
 	private policy: ToolPolicy;
 	private phase: SessionPhase = "idle";
 	private activeAbort: AbortController | null = null;
+	/** 转录端口（子代理 / 重放要在外部读同一份日志；宿主也可据此做导出）。 */
+	get transcriptStore(): TranscriptStore | undefined {
+		return this.transcript;
+	}
+
 	private activeRun: Promise<void> | null = null;
 
 	constructor(options: SessionOptions) {
-		this.id = options.id ?? options.transcript?.sessionId ?? randomUUID();
+		this.clock = options.clock ?? systemClock;
+		this.id = options.id ?? options.transcript?.sessionId ?? (options.ids ?? systemIds).next();
 		this.cwd = options.cwd;
 		this.transcript = options.transcript;
 		this.host = options.host;
@@ -103,7 +115,7 @@ export class AgentSession {
 		});
 		this.ctx.effect(unsubMeter);
 		this.ctx.effect(() => {
-			this.transcript?.release();
+			this.transcript?.release?.();
 		});
 		this.ctx.effect(() => {
 			this.meter.clearListeners();
@@ -150,20 +162,16 @@ export class AgentSession {
 	}
 
 	/**
-	 * 唯一喂轮出口：
-	 * - `retiring` / `retired`：立即 fail-closed 抛 SessionRetiredError；
-	 * - `running` + `steer`：进入插队队列（在本轮工具结束后注入），返回已排队的空结果；
-	 * - `running` / `compacting` + `prompt`/`follow_up`：进入意图队列，等门打开后单一排空执行；
-	 * - `idle`：立即进入 `running` 启动 TurnLoop。
+	 * 唯一喂轮出口：先问投递门（`deliveryMode`）要结论，再按结论执行。
+	 * 判据只有一份，新增一条入站路径不需要、也不允许自己再判一次“现在能不能投”。
 	 */
 	submit(input: string | readonly CoreContentBlock[], mode: SubmitMode = "prompt"): Promise<TurnLoopResult> {
-		if (this.phase === "retiring" || this.phase === "retired") {
-			return Promise.reject(new SessionRetiredError(this.id));
-		}
+		const verdict = deliveryMode(this.phase, mode);
+		if (verdict === "reject") return Promise.reject(new SessionRetiredError(this.id));
 
-		const userMsg: CoreMessage = { role: "user", content: input, timestamp: Date.now() };
+		const userMsg: CoreMessage = { role: "user", content: input, timestamp: this.clock.now() };
 
-		if (this.phase === "running" && mode === "steer") {
+		if (verdict === "steer") {
 			this.steerQueue.push(userMsg);
 			return Promise.resolve({
 				addedMessages: [userMsg],
@@ -174,7 +182,7 @@ export class AgentSession {
 			});
 		}
 
-		if (this.phase !== "idle") {
+		if (verdict === "queue") {
 			return new Promise<TurnLoopResult>((resolve, reject) => {
 				this.followUpQueue.push({ message: userMsg, resolve, reject });
 			});
@@ -217,12 +225,13 @@ export class AgentSession {
 					model: this.model,
 					transport: this.host.get("transport"),
 					signal: abort.signal,
+					sessionId: this.id,
 					customInstructions: this.getContextSettings?.().autoCompactionInstructions,
 				});
 				summary = out.summary;
 				await this.recordCompaction(out.summary, out.keptCount);
 				return [
-					{ role: "user", content: `[Conversation Summary]\n${out.summary}`, timestamp: Date.now() },
+					{ role: "user", content: `[Conversation Summary]\n${out.summary}`, timestamp: this.clock.now() },
 					...out.keptMessages,
 				];
 			} finally {
@@ -288,7 +297,7 @@ export class AgentSession {
 					content: [],
 					stopReason: "error",
 					errorMessage: blocked.reason,
-					timestamp: Date.now(),
+					timestamp: this.clock.now(),
 				};
 				this.messages.push(blockedMsg);
 				await this.transcript?.appendMessage(blockedMsg);
@@ -317,12 +326,13 @@ export class AgentSession {
 					model: this.model,
 					transport: this.host.get("transport"),
 					signal: abort.signal,
+					sessionId: this.id,
 					customInstructions: ctxSettings.autoCompactionInstructions,
 				});
 				await this.recordCompaction(out.summary, out.keptCount);
 				this.messages.length = 0;
 				this.messages.push(
-					{ role: "user", content: `[Conversation Summary]\n${out.summary}`, timestamp: Date.now() },
+					{ role: "user", content: `[Conversation Summary]\n${out.summary}`, timestamp: this.clock.now() },
 					...out.keptMessages,
 				);
 				this.meter.recordCompaction(this.messages, modelInfo?.contextWindow);
@@ -374,12 +384,13 @@ export class AgentSession {
 					model: this.model,
 					transport: this.host.get("transport"),
 					signal: abort.signal,
+					sessionId: this.id,
 					customInstructions: ctxSettings?.autoCompactionInstructions,
 				});
 				await this.recordCompaction(out.summary, out.keptCount);
 				this.messages.length = 0;
 				this.messages.push(
-					{ role: "user", content: `[Conversation Summary]\n${out.summary}`, timestamp: Date.now() },
+					{ role: "user", content: `[Conversation Summary]\n${out.summary}`, timestamp: this.clock.now() },
 					...out.keptMessages,
 				);
 				this.meter.recordCompaction(this.messages, modelInfo?.contextWindow);

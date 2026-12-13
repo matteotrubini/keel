@@ -1,6 +1,6 @@
 /**
  * 扩展清单的「库存投影」：pi 内置扩展**清单本身**在
- * `packages/keel/src/adapters/sdk/pi-builtin-extensions.ts`（会话装配用的是同一份，不能另抄一张表）。
+ * `server/core/runtime/adapters/sdk/pi-builtin-extensions.ts`（会话装配用的是同一份，不能另抄一张表）。
  * 这里只做投影差异：库存里的内置扩展一律 `hidden`（前端置灰、不可单独启停），并给出宿主接管、
  * 会话里永不加载的那几个名字。
  *
@@ -11,7 +11,7 @@ import {
 	PI_HOST_OWNED_BUILTIN_EXTENSIONS,
 	piAllBuiltinExtensions,
 	resolvePiExtensionsIndexPath,
-} from "../packages/keel/src/adapters/sdk/pi-builtin-extensions.js";
+} from "./core/runtime/adapters/sdk/pi-builtin-extensions.js";
 
 export interface SdkExtensionFactoryEntry {
 	name: string;

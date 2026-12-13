@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { ModelRuntime as SdkModelRuntime, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { ModelAdminService } from "./model-admin.js";
-import type { ModelAdminPort } from "../packages/keel/src/contracts/model-admin.js";
+import type { ModelAdminPort } from "./core/runtime/contracts/model-admin.js";
 import type { ServerMessage } from "./protocol.js";
 
 export interface CoreModelAdminSinks {

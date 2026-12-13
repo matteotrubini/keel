@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/launch-origin.js";
+export * from "./core/runtime/launch-origin.js";

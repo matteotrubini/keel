@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { FilesPort, WorkspacePort } from "../../packages/keel/src/contracts/files.js";
-import { createFilesHandlers, type FilesHandlers } from "../../packages/keel/src/domains/files/handlers.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { FilesPort, WorkspacePort } from "../../server/core/runtime/contracts/files.js";
+import { createFilesHandlers, type FilesHandlers } from "../../server/core/runtime/domains/files/handlers.js";
 
 type Call = [name: string, ...args: unknown[]];
 

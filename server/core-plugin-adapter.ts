@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { McpOAuthMessage, McpServerInventory, PluginsPort } from "../packages/keel/src/contracts/plugins.js";
-import type { CorePluginsSinks } from "../packages/keel/src/app/core-engine.js";
+import type { McpOAuthMessage, McpServerInventory, PluginsPort } from "./core/runtime/contracts/plugins.js";
+import type { CorePluginsSinks } from "./core/runtime/app/core-engine.js";
 import type { McpScope, ServerMessage, UiMcpServer } from "./protocol.js";
 import type { McpBridge } from "./mcp-bridge.js";
 import {

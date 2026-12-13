@@ -10,8 +10,8 @@ import {
 	TranscriptHeldError,
 	TranscriptLeaseRegistry,
 	UnsupportedTranscriptVersionError,
-	createDefaultKeelPlugins,
 } from "../../keel-engine/src/index.js";
+import { testKeelProfile } from "../helpers/keel-test-profile.js";
 
 describe("keel-engine P3: tree JSONL transcript, leases, fork, and overflow compaction", () => {
 	let tmpDir: string;
@@ -42,7 +42,7 @@ describe("keel-engine P3: tree JSONL transcript, leases, fork, and overflow comp
 		// Second writer claiming the same file must fail-closed with TranscriptHeldError.
 		await expect(Transcript.open(file, { leases, owner: "client-B" })).rejects.toBeInstanceOf(TranscriptHeldError);
 
-		const host = new PluginHost(createDefaultKeelPlugins({ cwd: tmpDir, transport: { models } }));
+		const host = new PluginHost(testKeelProfile({ cwd: tmpDir, transport: { models } }));
 		await host.start();
 
 		const session = new AgentSession({ host, model: modelRef, transcript });
@@ -139,7 +139,7 @@ describe("keel-engine P3: tree JSONL transcript, leases, fork, and overflow comp
 		const file = join(tmpDir, "compact.jsonl");
 		const transcript = await Transcript.create(file, { cwd: tmpDir });
 		const host = new PluginHost(
-			createDefaultKeelPlugins({
+			testKeelProfile({
 				cwd: tmpDir,
 				transport: { models },
 				compactor: { keepRecent: 1 },

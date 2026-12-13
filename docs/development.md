@@ -8,6 +8,7 @@
 - [常用命令](#常用命令)
 - [更新本地桌面 app（macOS）](#更新本地桌面-appmacos)
 - [命令执行防卡死](#命令执行防卡死)
+- [Windows bash 的来源](#windows-bash-的来源)
 - [CI](#ci)
 - [前端构建更新与旧页面](#前端构建更新与旧页面)
 - [TOTP 测试站（内置浏览器「TOTP 验证器」）](#totp-测试站内置浏览器totp-验证器)
@@ -95,7 +96,7 @@ node scripts/update-local-app.mjs            # 退出 app → 备份 → 替换 
 | 产品内（任意用户项目）跑长驻服务     | `bash({ background: true })`（`server/bg-tasks/`） | 进程挂在 server 里，prompt 立刻返回 job id + 日志路径，顶栏「后台任务」面板可见可停；不依赖 `scripts/`，npm / 桌面安装版天然可用 |
 | 源码仓库 / CI / 人工终端跑一次性命令 | `scripts/safe-exec.mjs`                            | 调用方不常驻，靠 `--detach` 守护进程 + jobfile 三件套（`.pid`/`.state.json`/`.cursor`）托管                                      |
 
-`background: true` 的 timeout 语义与前台**故意不同**（`packages/keel/src/adapters/tools/bash-timeout.ts` 分两条归一）：前台缺省 120s、上限 3600s；后台缺省 / 传 0 = **不限**，显式正数才计时（上限 7 天，仅防手滑）。所以起 FastAPI 这类服务不会被“默认 120s”杀掉。输出落 `<dataDir>/bg-tasks/<id>.output`（元数据 `<id>.json`，重启后仍在），任务结束（正常退出 / 超时 / 空闲 / 被停 / 起不来）会发一条通知，有对话归属时还会补一条系统消息。
+`background: true` 的 timeout 语义与前台**故意不同**（`server/core/runtime/adapters/tools/bash-timeout.ts` 分两条归一）：前台缺省 120s、上限 3600s；后台缺省 / 传 0 = **不限**，显式正数才计时（上限 7 天，仅防手滑）。所以起 FastAPI 这类服务不会被“默认 120s”杀掉。输出落 `<dataDir>/bg-tasks/<id>.output`（元数据 `<id>.json`，重启后仍在），任务结束（正常退出 / 超时 / 空闲 / 被停 / 起不来）会发一条通知，有对话归属时还会补一条系统消息。
 
 后台任务的五条硬口径（改动时别退回去）：**面板的日志 / stdin 两条 HTTP 路由必须带 `clientId`** —— 服务端按 `ClientJobs` 视图过滤、别人的任务一律 404（以前直接查进程单例注册表，任何已认证客户端都能读别人日志、还能往别人进程 stdin 写数据）；**增量读一窗一窗走** —— `readFromOffset` 的游标单调连续，没读完就在回执里写明还剩多少字节，不再把窗口夹到文件尾把中段静默丢掉；**重启 = 先停稳再起** —— `killAndWait` 之后按原 spec（含 `timeoutSec` / `notificationTimeoutSec`）重起，否则端口类服务会 EADDRINUSE、硬超时被悄悄改回「不限」；**无主 `.output` 在重启对账时清掉** —— 前台等待任务不落 metadata，崩在等待窗口里就没人认领；**`bg_task` 工具面只有一处实现** —— `server/bg-tasks/tool-face.ts`，两种引擎共用（universal 桥以前手写了一份「恒报成功」的假实现）。
 
@@ -131,6 +132,18 @@ Windows 上 `npx` / `npm` / `pnpm` / `yarn` 是 `.cmd` 垫片，直接 `spawn` �
 `--shell` 只在命令必须整行交给 shell 时用（`--shell "<整行命令>"`，必要时配 `--shell-bin`）。`--shell-bin auto` 在 Windows 下优先探测真 Git Bash（`C:\Program Files\Git\bin\bash.exe`），类 Unix 用 `bash -c`，因此 `cd /e/pi-web-ui && ...` 这类 POSIX 路径才不会被 `cmd.exe` 认错盘符；解释器也可以是 `powershell` / `pwsh`（走 `-NoProfile -NonInteractive -Command`）。
 
 **杀完必须复核，别「发完就宣布成功」**：`killPidTree` 自己 `catch {}` 吞错，`taskkill` / `SIGKILL` 又都是异步送达——发完立刻读状态会把成功误判成失败，不读就直接宣布成功则会把失败当成功。判定口径：`pidAlive()`（EPERM = 进程还在，只是没权限给它发信号）+ `waitForPidGone(pid)`（50ms 轮询，默认 2s）；范式见 `server/bg-servers.ts` 的 `stopProcess()`——确认退出才删条目并公告成功，确认不了就**保留条目**并发 `level:"error"` 通知（[#974](https://github.com/xing-shuyin/pi-web-ui/issues/974) §1）。POSIX 侧组杀（`kill(-pid)`）只对进程组组长有效，不是组长时退一步杀单个 pid，否则「停止后台任务」在 Linux/macOS 上永远杀不掉。
+
+## Windows bash 的来源
+
+**单源 `server/windows-bash.ts`**：候选顺序、pinned 安装包（url + sha256）与自检都只写在那里，`ensure-bash.ts`（启动前置 PATH）、`bg-tasks/shell.ts`（后台任务 / 工具执行）、`terminals.ts`（终端面板）、`bin/postinstall.mjs`（npm 安装期下载）、`desktop/main.ts`（安装包随包）全部消费它。
+
+候选顺序：`KEEL_SHELL`（用户显式）→ `KEEL_BUNDLED_BASH`（桌面安装包 extraResources）→ `SHELL` → `%ProgramFiles%\Git\bin\bash.exe` / `(x86)` / `%LOCALAPPDATA%\Programs\Git` → `<dataDir>\bin\bash.exe`（busybox）。**没有 cmd.exe / PowerShell 这一档**：`bashCandidates` 只收 bash 类路径，找不到就 `null`。
+
+两种落地：**桌面版随包**（打包前 `npm run fetch:bash` 把 pinned busybox 预取到 `bin/bash/win32-x64/`，electron-builder 作为 `extraResources → resources/bash` 进包，壳用 `KEEL_BUNDLED_BASH` 指出来，离线装机也有 bash）；**npm 版安装期下载**（`postinstall` 里没有 Git Bash 就下一份到 `<dataDir>\bin\bash.exe`，失败只告警不装不上）。
+
+幂等与自检：`installWindowsBash` 先 sha256 比对，再**真跑一次** `bash -c "echo keel-bash-ok"` —— 损坏 / 被杀软隔离的 exe 与不存在的 exe 同样是不可用。运行期 `ensureWindowsBash()` 单飞（并发调用共享同一个下载），失败允许下次重试并打一条 `[bash] ...` 日志。
+
+**fail-closed**：拿不到 bash 时，keel 引擎的执行载体回模型一条「No shell available … never falls back to cmd.exe」而不是拿 cmd 硬跑。原因见 [keel 引擎的 shell / 编码](architecture-keel-engine-target.md)：`cmd.exe` 既不认 `sed` / `2>/dev/null`，它的中文报错又是 CP936 字节，按 UTF-8 解就是一屏 `ϵͳ�Ҳ���ָ����·��`。
 
 ## CI
 
@@ -225,7 +238,7 @@ Windows 用 `taskkill /T` 杀整棵树（没有进程组，`process.kill(-pid)` 
 - **lint（oxlint）**：`npm run lint` 必须零警告；`lint:fix` 只修机械项。`.oxlintrc.json` 关掉的三条是故意：`no-control-regex`（文件名清洗正则）、`unicorn/no-new-array` 与 `typescript/no-this-alias`（oxlint 忽略行内 disable 注释，改写法反而伤可读性）。广播循环的 `[...set]` 拷贝是故意的（处理器可能在 emit 中途退订），行内有注释，别“优化”掉。
 - **工具提示词（发给模型的工具定义）三处职责严格分开**：`description` = 做什么 + 副作用/边界；`promptSnippet` = 触发条件（进系统提示词 `Available tools` 列表，渲染为 `- name: snippet`，所以不写工具名前缀，≤80c）；`promptGuidelines` = 何时用 / 顺序 / 禁止 / 跨工具路由。**同一条信息只说一遍**：snippet 不复述 description、guideline 不复述 description、参数说明不复述主描述；同一个 schema 块（如 SSH 凭据、连接/库参数）被多个工具用时抽共享常量（所有工具 schema 同时在上下文里，重复就是纯浪费）。操作语法参考类工具（`patch-tool`）的 op 表是唯一文档位，不拆。守卫 `tests/unit/tool-prompt-hygiene.test.ts`（CI 必跑）：纯英文 + 长度上限 + snippet 前缀/复述检测 + 同文件同义重复检测。
 - **两种实现共用一套提示词时必须单源**：同一个工具有多条执行路径（如 bash 的原生/终端/分流）时，模型看的定义只应来自一个模块（`server/tool-prompts.ts`），分流器只覆盖 `execute`。被覆盖的那份仍会被无意识地维护——它永远不发送，只会漂移。
-- 新增协议消息 → 只改 packages/keel/src/protocol.ts（见 `docs/architecture-core.md`「协议单源」），再在两端 dispatch/onmessage switch 各加分支。
+- 新增协议消息 → 只改 server/core/runtime/protocol.ts（见 `docs/architecture-core.md`「协议单源」），再在两端 dispatch/onmessage switch 各加分支。
 - **宿主提供的包只能声明在 `peerDependencies`（`"*"`）**：pi 扩展加载器（`resource-loader.js` 的 `collectExtensionPackageWarnings`）只扫 `dependencies` —— 命中 `@earendil-works/pi-coding-agent` / `typebox` 就警告「装下的嵌套副本会绕开扩展加载器、搞出重复运行时模块」。本包同时是「pi 扩展」与「独立服务端/CLI」，服务端子进程真的要这两个包（`server/` 下 typebox 20+ 处引用、SDK 遍布全仓），`KEEL_SDK=bundled` 也需要自带副本 → 它们落在 `optionalDependencies`（npm 默认照装，加载器不看这个字段；见 `package.json`）。守卫：`tests/unit/extension-host-packages.test.ts`（谁搬回 `dependencies` 就红）。
 
 ## 文档约定：AGENTS.md 只做索引

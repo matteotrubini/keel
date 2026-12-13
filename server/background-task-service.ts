@@ -1,11 +1,11 @@
 import type { DispatchSession } from "./engine-service.js";
-import { bgJobRow } from "../packages/keel/src/bg-job-row.js";
+import { bgJobRow } from "./core/runtime/bg-job-row.js";
 import {
 	jobExitNotice,
 	jobProgressNotice,
 	jobStartNotice,
 	type BgJobNotice,
-} from "../packages/keel/src/bg-job-notice.js";
+} from "./core/runtime/bg-job-notice.js";
 import { ClientJobs, JOB_TASK_PREFIX, backgroundTaskHost, type BgTaskSnapshot } from "./bg-tasks/index.js";
 import { buildProjectScriptsFrame, resolveProjectScripts } from "./project-scripts.js";
 import type { BgJobRow, ClientMessage, ServerMessage } from "./protocol.js";
@@ -13,7 +13,7 @@ import type { BgJobRow, ClientMessage, ServerMessage } from "./protocol.js";
 /**
  * 后台 job 在面板里的统一形状（插件行由各引擎的插件 sink 补充）。
  *
- * **不要在这里另写字段映射**：投影单源是 `packages/keel/src/bg-job-row.ts`（内核与宿主共用），
+ * **不要在这里另写字段映射**：投影单源是 `server/core/runtime/bg-job-row.ts`（内核与宿主共用），
  * 这里只是给宿主侧留一个熟悉的旧名字。
  */
 export function backgroundJobRow(job: BgTaskSnapshot): BgJobRow {

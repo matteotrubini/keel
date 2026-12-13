@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { SlashCommandsPort } from "../../packages/keel/src/contracts/commands.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { CommandDef, ServerMessage } from "../../packages/keel/src/protocol.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { SlashCommandsPort } from "../../server/core/runtime/contracts/commands.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { CommandDef, ServerMessage } from "../../server/core/runtime/protocol.js";
 
 /** 命令文件落 `<workspace>/.pi/commands.json`（宿主本地方案；远程方案由宿主注入）。 */
 const commandsPath = (root: string) => join(root, ".pi", "commands.json");
-import { createCommandHandlers } from "../../packages/keel/src/domains/commands/handlers.js";
+import { createCommandHandlers } from "../../server/core/runtime/domains/commands/handlers.js";
 
 function fakeTransport(closed = false): { sent: ServerMessage[]; port: TransportPort } {
 	const sent: ServerMessage[] = [];

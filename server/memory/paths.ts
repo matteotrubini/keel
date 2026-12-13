@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { basename, join, posix, resolve } from "node:path";
-import { assertInsideRoots } from "../../packages/keel/src/path-boundary.js";
+import { assertInsideRoots } from "../core/runtime/path-boundary.js";
 import type { MemoryCaller } from "./types.js";
 
 /**

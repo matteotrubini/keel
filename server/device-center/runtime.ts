@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { realPathOrNearest } from "../../packages/keel/src/path-boundary.js";
+import { realPathOrNearest } from "../core/runtime/path-boundary.js";
 import { createSerializedJsonWriter, type SerializedJsonWriter } from "../serialized-json-writer.js";
 import type { DeviceArtifact, DeviceDeliveryArtifactRef, DeviceIntegrationVerificationPlan } from "../protocol.js";
 import { VerificationStopUnconfirmedError } from "./local-verification.js";

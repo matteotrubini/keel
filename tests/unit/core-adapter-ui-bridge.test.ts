@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreUiBridges, createCoreUiBridge } from "../../server/core-ui-bridge-adapter.js";
 import { WebUIContext } from "../../server/webui-context.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { UiDialogTable } from "../../packages/keel/src/domains/ui-bridge/dialogs.js";
-import { UiOverlayTable } from "../../packages/keel/src/domains/ui-bridge/overlays.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import { UiDialogTable } from "../../server/core/runtime/domains/ui-bridge/dialogs.js";
+import { UiOverlayTable } from "../../server/core/runtime/domains/ui-bridge/overlays.js";
 
 const dirs: string[] = [];
 

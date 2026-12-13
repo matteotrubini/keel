@@ -23,20 +23,19 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** 扫描面：老服务树 + 内核树。`web/**` 只消费帧，不算违规面。 */
-const SCAN_DIRS = ["server", join("packages", "keel", "src")].map((dir) => join(ROOT, dir));
+const SCAN_DIRS = ["server", join("server", "core", "runtime")].map((dir) => join(ROOT, dir));
 
 /**
  * 判据本体（闸）：只有这些文件有权回答「这一帧发不发 / 发全量还是增量」。
- * - `server/snapshot-channel.ts`：红线点名的单源（每个 sink 一份基线）。
- * - `packages/keel/src/domains/snapshots/{snapshot-plan,publisher,builders}.ts`：**内核树里同形的闸**
- *   （判据 / 闸 / 帧拼装三层，由 `packages/keel/src/app/**` 调用），不是「引擎自判」。
- *   本表只许变短：真要并进 `snapshot-channel.ts`，请删行，别加行。
+ * - `server/core/runtime/domains/snapshots/channel.ts`：**唯一实体**（每个 sink 一份基线）。
+ *   它必须在核心里：pi 引擎的宿主（`CoreEngine`）也在内核，闸留在 `server/` 就只能给通用引擎用。
+ * - `server/snapshot-channel.ts` / `server/snapshot-sinks.ts` 只是 re-export 入口，不再自持判据。
+ * - `snapshots/snapshot-plan.ts`：决策表（不拼帧、不留基线；状态拼装在 `builders.ts`，已不再拼帧）。
+ *   本表只许变短：真要并掉哪一层，请删行，别加行。
  */
 const GATE = new Set([
-	"server/snapshot-channel.ts",
-	"packages/keel/src/domains/snapshots/snapshot-plan.ts",
-	"packages/keel/src/domains/snapshots/publisher.ts",
-	"packages/keel/src/domains/snapshots/builders.ts",
+	"server/core/runtime/domains/snapshots/channel.ts",
+	"server/core/runtime/domains/snapshots/snapshot-plan.ts",
 ]);
 
 /** 引擎侧唯一的扇出叶子：只把 `SnapshotProduct` 转手给每个 sink 的闸，自己不做任何判定。 */
@@ -107,9 +106,16 @@ describe("引擎侧的扇出叶子只是转手", () => {
 });
 
 describe("其它引擎的出帧确实走了同一份闸", () => {
-	it.each(["server/universal/universal-session.ts"])("%s 用扇出叶子出帧（而不是自己发）", (file) => {
-		const source = code.get(file) ?? "";
-		expect(source, `${file} 没 import 扇出叶子`).toContain("snapshot-sinks.js");
-		expect(source, `${file} 没用上扇出叶子`).toMatch(/new SnapshotSinkSet\(/);
+	it("pi 引擎的宿主也走同一份扇出叶子（每个 socket 一份基线）", () => {
+		expect(code.get("server/core/runtime/app/snapshot-host.ts") ?? "", "宿主没持扇出叶子").toMatch(
+			/new SnapshotSinkSet\(/,
+		);
+		expect(code.get("server/core/runtime/app/client-assembly.ts") ?? "", "transport 没接闸").toContain(
+			"new SnapshotHost(",
+		);
+		// 基线只能挂在「每个 socket」上：生产者自己再记一份就是第二份判据。
+		const producer = code.get("server/core/runtime/domains/snapshots/publisher.ts") ?? "";
+		expect(producer, "生产者自持了基线").not.toMatch(/\bbaseline(?:Key|Ids)\b/);
+		expect(producer, "生产者没把内容交给闸").toContain("publishSnapshot");
 	});
 });

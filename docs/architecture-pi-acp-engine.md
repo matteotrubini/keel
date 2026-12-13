@@ -28,7 +28,7 @@ Web UI ──ws──> UniversalAgentService(engine: "pi-acp")
 
 - 驱动：`server/universal/drivers/pi-acp-driver.ts`（继承 `AcpAgentDriver`，与 `claude` / `codex` / `opencode` / `dsh` 同一条 ACP 通道）。
 - 服务实例与注册：`server/index.ts` 的 `piAcpServiceInstance` / `engineHolders()` / `ensureEngine("pi-acp")`。
-- 目录条目：`packages/keel/src/engine-catalog.ts`（`acpPackageName: "pi-acp"`，`cliCommand: null` —— 它不是一个给用户直接开的原生 CLI，`pi` 自己已经在列表里）。
+- 目录条目：`server/core/runtime/engine-catalog.ts`（`acpPackageName: "pi-acp"`，`cliCommand: null` —— 它不是一个给用户直接开的原生 CLI，`pi` 自己已经在列表里）。
 
 ## 一次呈报的收场（别再退回旧形态）
 
@@ -118,7 +118,7 @@ ACP 连接**跨回合保活**（一代 = 一个对话的一份连接，干净收
   引擎（本引擎没有系统提示词通道，标注见 `PiAcpDriver.capabilities.systemPromptChannel`）的用户消息被宿主挂满了
   不是人话的块：开头的 `────────── Inline Markers ──────────` 横幅、`formatPromptWithSkills` 的 `[Skill: x]`
   注入块、末尾的 `[Parallel runs] / [Parallel claims]` 简报 —— 标题于是变成横幅本身。口径统一在
-  `packages/keel/src/injected-prompt.ts`★（`cleanTranscriptUserText` / `cleanTranscriptSessionName`）：
+  `server/core/runtime/injected-prompt.ts`★（`cleanTranscriptUserText` / `cleanTranscriptSessionName`）：
   转录投影（`session-list-scan.ts`、`session-parser.ts`）出标题 / 首条消息 / 检索文本前先过它，三种注入形态各有一个
   `strip*`（生成方分别是 `server/marker-service.ts#buildGuidance`、`universal-attachments.ts#formatPromptWithSkills`、
   `claim-files-tool.ts#claimBriefingText`，改文案时识别口径一起动，`tests/unit/injected-prompt.test.ts` 把两边绑在一起）。
@@ -128,7 +128,7 @@ ACP 连接**跨回合保活**（一代 = 一个对话的一份连接，干净收
 
 | 位置                                                                              | 作用                                                                                             |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `packages/keel/src/engine-catalog.ts`                                             | 引擎目录（`EngineId` 由它派生，新增条目会让类型层把漏改的地方顶出来）                            |
+| `server/core/runtime/engine-catalog.ts`                                           | 引擎目录（`EngineId` 由它派生，新增条目会让类型层把漏改的地方顶出来）                            |
 | `server/index.ts`                                                                 | 服务实例、`engineHolders()`、`ensureEngine()`、`--engine` / `switch_engine` 白名单、`allEngines` |
 | `server/engine-probe.ts`                                                          | 安装/版本探测（适配器 + 它背后的 `pi` 两个都齐才算可用）                                         |
 | `server/client-state.ts`                                                          | 客户端引擎 / 默认引擎白名单                                                                      |

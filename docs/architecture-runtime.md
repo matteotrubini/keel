@@ -25,9 +25,9 @@
   - [只停止 bash 命令（对话继续）](#只停止-bash-命令对话继续)
   - [edit 的 soft 参数（原 edit_soft 已合并进来）](#edit-的-soft-参数原-editsoft-已合并进来)
   - [read 覆盖：路径是目录时列出目录条目（`server/read-tool.ts`）](#read-覆盖路径是目录时列出目录条目serverread-toolts)
-  - [覆盖与第三方扩展同名工具共存（`packages/keel/src/tool-overrides.ts`）](#覆盖与第三方扩展同名工具共存packageskeelsrctool-overridests)
-  - [审查者模式：自动委派（`packages/keel/src/delegate-mode.ts`）](#审查者模式自动委派packageskeelsrcdelegate-modets)
-  - [计划模式：只规划不实施（`packages/keel/src/plan-mode.ts`）](#计划模式只规划不实施packageskeelsrcplan-modets)
+  - [覆盖与第三方扩展同名工具共存（`server/core/runtime/tool-overrides.ts`）](#覆盖与第三方扩展同名工具共存packageskeelsrctool-overridests)
+  - [审查者模式：自动委派（`server/core/runtime/delegate-mode.ts`）](#审查者模式自动委派packageskeelsrcdelegate-modets)
+  - [计划模式：只规划不实施（`server/core/runtime/plan-mode.ts`）](#计划模式只规划不实施packageskeelsrcplan-modets)
   - [模型操作浏览器页面（`browser_page` 工具）](#模型操作浏览器页面browserpage-工具)
   - [扩展 UI 桥](#扩展-ui-桥)
   - [Durable 引擎的数据来源：只认 AgentEvent，不读 `pi.live` 槽位（`server/durable/durable-event-projector.ts`）](#durable-引擎的数据来源只认-agentevent不读-pilive-槽位serverdurabledurable-event-projectorts)
@@ -52,9 +52,9 @@
 
 现在只有两处知道这件事，且各自只有一个出口：
 
-- `packages/keel/src/domains/turns/gate.ts` 是**唯一**的门态判定：`turnGateOf(conv)` 只读两个字段（`acceptsTurns` / `compaction`），给出 `open / compacting / closed`；`TurnGatedError` 是「门关却有人喂轮」的唯一错误；`isCompactionRejection()` 是全仓**唯一**一处按 SDK 文案判定压缩拒收——两份正则的上一版已经分叉过。
+- `server/core/runtime/domains/turns/gate.ts` 是**唯一**的门态判定：`turnGateOf(conv)` 只读两个字段（`acceptsTurns` / `compaction`），给出 `open / compacting / closed`；`TurnGatedError` 是「门关却有人喂轮」的唯一错误；`isCompactionRejection()` 是全仓**唯一**一处按 SDK 文案判定压缩拒收——两份正则的上一版已经分叉过。
 - `TurnRunner` 是唯一执行者：`start / steer / startCustom` 在入口统一 `assertGateOpen()`（门关即抛，**绝不触达 SDK**）；`deliver()` 把结论翻成真实回执——门关 → 留队（`queued`）或如实 `missed`，空闲 → **等 SDK 报告受理**才回 `started`（不 await 整轮），运行中 → 先判门再 steer。
-- `Conversation.setCompaction` 是门相位的**唯一写者**，且门有两相：`queued`（`compact_context` / `/compact` 请求时置位——此刻 SDK 的 `isCompacting` 还是 false，正是旧实现漏掉的窗口）与 `running`（`compaction_start` 置位，`compaction_end` 含失败/取消清空）。两相都关门，但**只有 `running` 上横幅**（`Conversation.compactionView()`）：`queued` 那段是「回合收口后才压」，提前亮进度条会从回合尾部一直亮到压缩结束。
+- `Conversation.setCompaction` 是门相位的**唯一写者**，且门有两相：`queued`（`compact_context` / `/compact` 请求时置位——此刻 SDK 的 `isCompacting` 还是 false，正是旧实现漏掉的窗口）与 `running`（`compaction_start` 置位，`compaction_end` 含失败/取消清空）。两相都关门，但**只有 `running` 上横幅**（`Conversation.compactionView()`）：`queued` 是「已请求、还没开压」的那一小段，提前亮进度条会从回合尾部一直亮到压缩结束。`queued` 的唯一含义是「有请求排着」，所以 `clearManualCompaction()` 清请求时**连带开门**（`running` 相不碰）——开门不再依赖 SDK 的 `compaction_end` 一定会来。
 
 四条不变量（动这里之前先读）：**门关不碰 SDK**；**门关只有两种结论**（留队，或如实 `missed` 让调用方转无头 / 报错）；**回执只在 SDK 受理后才说 `started`**（受理之后的失败属于这一轮，由 `onTurnSettled` 报——退化成 `missed` 会让上层把同一轮再跑一遍）；**排空点只由门开触发**（`compaction_end`；`/compact` 与手动压缩的失败路径在 `finally` 里清门并排空）。
 
@@ -70,7 +70,7 @@
 
 `ClientRuntime.feedTurn()` 只把 `queue` 映射为 `steer` 或 `followUp`，随后统一进入 `TurnRunner.start()` → `feed.ts` → `session-turns.promptSession()`。生产路径调用 SDK `session.prompt(text, { images, streamingBehavior })`，空闲时直接开轮，运行中原子入队。准备期间从 idle 转 streaming 时 SDK 会重新判定，不再需要 `_pendingNextTurnMessages` 旁注。
 
-提交、压缩期停车与撤回后的重建统一落在 `packages/keel/src/app/turn-submission.ts`。`PromptParking` 停放完整 `TurnInput`，多条停车消息排空时正文、图片、图片引用和附件引用按原顺序合并。`ConversationQueues` 是排队结构化事实源，SDK `queue_update` 只有文本，经 `reconcileQueuedEntries()` 保留同文不同图的完整载荷。快照同时给旧字符串字段和 `queue.entries`。删除或撤回按稳定 queue id 定位，先捕获完整本地条目，再 `clearQueue()` 并按原顺序重投幸存项。重投期间暂存 SDK 的中间 `queue_update`，完成后一次对账完整结构化条目。前端直接消费 `entries`，撤回时恢复 `attachmentHash` 并可按 URL 预览。重投由宿主按哈希恢复图片和文件内容，不再从 `<attached-image>` 反推图片。多图与多文件按原数组顺序逐项保存、恢复。
+提交、压缩期停车与撤回后的重建统一落在 `server/core/runtime/app/turn-submission.ts`。`PromptParking` 停放完整 `TurnInput`，多条停车消息排空时正文、图片、图片引用和附件引用按原顺序合并。`ConversationQueues` 是排队结构化事实源，SDK `queue_update` 只有文本，经 `reconcileQueuedEntries()` 保留同文不同图的完整载荷。快照同时给旧字符串字段和 `queue.entries`。删除或撤回按稳定 queue id 定位，先捕获完整本地条目，再 `clearQueue()` 并按原顺序重投幸存项。重投期间暂存 SDK 的中间 `queue_update`，完成后一次对账完整结构化条目。前端直接消费 `entries`，撤回时恢复 `attachmentHash` 并可按 URL 预览。重投由宿主按哈希恢复图片和文件内容，不再从 `<attached-image>` 反推图片。多图与多文件按原数组顺序逐项保存、恢复。
 
 回归：`tests/unit/core-domain-turns-attachments.test.ts`、`tests/unit/core-attachments-adapter.test.ts`、`tests/unit/core-app-client-runtime.test.ts`、`tests/unit/core-kernel-conversation.test.ts`、`tests/unit/queue-utils.test.ts`、`tests/unit/optimistic-queue.test.ts`。
 
@@ -80,7 +80,7 @@
 
 现在分三层，每层只有一个事实源：
 
-**谁能建、谁能看见**：`schedule` 工具的定义归宿主（`server/schedule-agent-tool.ts`），内核只挂载——标准引擎走 `CoreEngineOptions.hostTools`（`HostToolPorts.schedule`，`packages/keel/src/app/host-tool-mounts.ts` 决定挂给哪个对话），非标准引擎（Claude / Codex / DSH / Agy / Durable）走工具桥接 `buildKeelHostTools`。两条路读的是同一个 `SchedulerStore`，所以 `schedule(action="list")` 看到的是同一批任务（面板建的、别的引擎建的都在里面）——「AI 能不能发现现在的定时任务」就取决于这一条。改已有任务走 `schedule(action="update", id, …)`（只改给了的字段，走 `upsert` 的 patch 语义；未知 id 不会顺手新建一个），不用「删掉重建」。只有普通主对话注册：子代理 / Bot 私聊 / 定时任务自己开出来的会话都不是稳定的汇报地址。
+**谁能建、谁能看见**：`schedule` 工具的定义归宿主（`server/schedule-agent-tool.ts`），内核只挂载——标准引擎走 `CoreEngineOptions.hostTools`（`HostToolPorts.schedule`，`server/core/runtime/app/host-tool-mounts.ts` 决定挂给哪个对话），非标准引擎（Claude / Codex / DSH / Agy / Durable）走工具桥接 `buildKeelHostTools`。两条路读的是同一个 `SchedulerStore`，所以 `schedule(action="list")` 看到的是同一批任务（面板建的、别的引擎建的都在里面）——「AI 能不能发现现在的定时任务」就取决于这一条。改已有任务走 `schedule(action="update", id, …)`（只改给了的字段，走 `upsert` 的 patch 语义；未知 id 不会顺手新建一个），不用「删掉重建」。只有普通主对话注册：子代理 / Bot 私聊 / 定时任务自己开出来的会话都不是稳定的汇报地址。
 
 **非标准引擎怎么投回自己的对话**（#1112）：桥接的 `schedule` 绑定**创建它的那条对话**（`executionSource` 交 cwd + conversationId），触发时由 `EngineSeatService.wakeConversation` 投进去（回合在跑就排队、空闲就起一轮）。等待语义与 pi 对齐：`noteConversation` **等整轮**（子代理完成通知的簿记要等它真跑完），`wakeConversation` 只等「受理」——回执取 `ClientRuntime.deliverNote()`（`TurnRunner.deliver()` 的 `started`/`delivered`/`queued`/`missed`），**不再**拿「等整轮的 promise 赛 1.5s」当受理判据：那一轮若在 1.5s 内失败（模型 401 / 引擎秒退），旧实现会回「投递失败」，上层据此把同一轮**再跑一遍**。两条入口共用同一份投递规则，别在别处再写第二条。可达性只说真话：**对话开着才算可达**——通用引擎没有按转录重建驱动通道的能力，所以桥接声明 `resumable: false`，创建回执只承诺「开着时投回，关着这次转后台执行」。调度执行器的接线单源在 `server/scheduler-executor.ts`：按 `engineHolders()`（同源清单，不另建引擎表）找到持有者，没人持有才回退 pi 的按转录恢复（见下一节的身份校验）。只有真的不能唤醒的引擎才允许 `delivery: "panel"`，那时工具的 `description` / `promptGuidelines` / 回执必须同步改成「无头执行、报告进面板」，不许在 schema 里承诺做不到的事。守卫：`tests/unit/core-schedule-tool-registration.test.ts`、`tests/unit/tool-bridge-host.test.ts`、`tests/unit/universal-schedule-wake.test.ts`。
 
@@ -92,7 +92,7 @@
 - `sandbox`：定义归宿主，宿主侧只认一个**窄面** `SandboxToolStore`（`list/get/getByCwd/create/persist/promote/diffWithSource`），`SandboxManager` 结构化满足它。标准引擎的 `SandboxPort`（`createCoreSandbox`）与 `sandbox` 工具**共用同一个 `SandboxManager` 实例**（注册表按 dataDir 共享），不会出现两份实例互相覆盖；写回 / 销毁的审批口由内核 `HostToolMountContext.askApproval` 递进来。
 - `phone`：内核补了 `DispatchSession.phoneCall`（与 `resolvePhoneCall` 配对）；标准引擎走 UI 桥的挂起表，universal/DSH 各自补 `phoneCall` / `resolvePhoneCall` 与 `pendingPhoneCalls`，帧仍是 `phone_request` / `phone_response`。
 - `mcp_manage`：**不能共用一份宿主**——pi 走自己的连接域 `McpProjectRuntimeRegistry` + `mcp.json`，DSH 走自己的 `mcpProjects`；Claude/Codex 的 MCP 由各自 CLI 管理，**不挂**这一件（`buildKeelHostTools` 不传 `mcpManage` 即可，`INTERNAL_MCP_EXCLUDED_TOOLS` 里也留了 `mcp_manage`）。
-- 结构化派单：`conversation(action="spawn", brief={task, expected_outcome, required_tools, must_do, must_not_do, context}, template=…)`，六段在 `packages/keel/src/delegation-brief.ts` 校验（短段打回，`brief` 必须点名模板，且与 `tasks[]` 扇出互斥）。
+- 结构化派单：`conversation(action="spawn", brief={task, expected_outcome, required_tools, must_do, must_not_do, context}, template=…)`，六段在 `server/core/runtime/delegation-brief.ts` 校验（短段打回，`brief` 必须点名模板，且与 `tasks[]` 扇出互斥）。
 - `conversation`（派单 + 运行管理）：**所有引擎同一个工具**，不再有外部引擎专属的第二个派单出口（旧的 `delegate_task` 已下线）。桥接里经 `buildKeelHostTools({ subagents: this.subagentHost })` 挂 `makeSubagentTool(..., { hostBridge: true })`，`INTERNAL_MCP_EXCLUDED_TOOLS` 里**不**排除它。为什么曾经排除过：外部引擎没有 SDK 的 `conversation`，`/subagent` 又只能落到 `this.currentModel`，于是「agy 会话 → keel 侧模型」两侧都到不了（#1079）——那时只能加一只只给外部引擎用的窄工具。统一的关键是 `hostBridge` 那句说明：外部引擎**自带**子代理，不写明「宿主侧模板 / keel 侧模型」模型就会两边各派一次。子代理仍跑在**同一引擎**上，所以 `model` 设不上时 `spawnSubagent` 必须**如实拒绝**（并把半成品子代理从列表里摘掉），不能像老实现那样 `catch {}` 后悄悄用引擎默认模型——那等于对用户谎报「已派给内网模型」。`/subagent` 同步支持 `--model` / `--template` / `--persist`，命令描述写明「同引擎」。守卫：`tests/unit/subagent-slash.test.ts`、`tests/unit/universal-subagent-model.test.ts`、`tests/unit/tool-bridge-host.test.ts`、`tests/unit/universal-markers-and-mcp.test.ts`、`tests/unit/delegation-brief.test.ts`。
 - **桥调工具必须给执行上下文**（#1111）：内部 MCP 桥（`universal-session.ts` 的 `buildInternalMcpTools` / `execTerminalTool`）没有 pi 会话，但工具签名第 5 参是必填的 `ExtensionToolContext`，而 `conversation` 派单直接读 `ctx.cwd`。传 `undefined` 的后果是外部引擎派单必崩 `Cannot read properties of undefined (reading 'cwd')`——这坑从前挂在 `delegate_task` 上，工具统一后原地复现。桥只能给出 cwd，所以统一走 `bridgeToolContext(cwd)`（`server/tool-bridge-host.ts`）；将来要更多字段应改在**构造期**注入（如 `makePresentFilesTool(options.cwd)`），不要往桥里补——桥后面没有活会话。守卫：`tests/unit/tool-bridge-host.test.ts`。
 - `memory`：不是引擎差异，属 **Bot 执行面**——`deviceTaskToolFace.tools()` 在有 `memoryRoot` 时交出 `memory`，写入配额挂在 `BotExecutionCapability.memoryQuota`（每回合 ≤2 / 每会话 ≤20）。
@@ -108,7 +108,9 @@
 
 **需要会话实况的三件**（`app/session-tool-mounts.ts`）：`communicate`（跨对话收发）、`compact_context`（模型主动压缩）、`plan_update`（结构化计划）。
 
-- `compact_context` 只**排队**：工具在回合中间被调用时不能真压（会 abort 当前轮），所以登记请求并立刻关压缩门（`markQueuedCompaction`），回合收口后由 `client-assembly` 的 `runManualCompaction()` 调 `session.compact(instructions)`；失败必须把门清掉，否则对话永久卡在压缩态。指令文本归宿主（`buildCompactionInstructions` 的保留规范），排队与执行归内核（`app/manual-compaction.ts`）。
+- `compact_context` 先**登记**再**就地收口**：工具在回合中间不能真压（`session.compact()` 第一件事就是 abort 当前轮），所以只登记请求并关压缩门（`markQueuedCompaction`）；工具结果带 `terminate`（`server/compact-context-tool.ts`），agent 循环在这批工具结果之后立刻结束这一轮 → `onTurnSettled` → `client-assembly` 的 `runManualCompaction()` 调 `session.compact(instructions)`。压缩完成后把一句「继续」喂回同一对话（工具路径 `resume: true`），模型在压缩后的上下文里接着干；压缩期攒下的用户消息优先（排空了就不自动续接），客户端断开 / 对话退役 / 已有一轮在跑也不续接。失败必须把门清掉，否则对话永久卡在压缩态。指令文本归宿主（`buildCompactionInstructions` 的保留规范），排队与执行归内核（`app/manual-compaction.ts`）。
+  **不丢**：登记时同一份请求落到 sidecar（`<sessionFile>.pending-compaction.json`，宿主 `server/pending-checkpoint-store.ts`，端口 `PendingCheckpointStorePort`）；进程恰好在「工具返回 → 压缩开始」那几毫秒里被杀时，下次打开会话由 `restoreManualCompaction()` 读回来当 pending（**不关门**：没人说话的对话关门只会把投递全 park 住），下一次收口补做。读回与工具入口共用同一份正文门禁，过期（>24h）或不合格直接丢弃——执行路径仍只有 `runManualCompaction` 一处，sidecar 只表达「还欠一次压缩」这个事实。
+  **已知退化**：`terminate` 只在「这批工具结果全都是 terminate」时成立（`agent-loop.js` 的 `shouldTerminateToolBatch`）；模型把 `compact_context` 和别的工具放进同一条 assistant 消息时退化成「等这一轮自然结束再压」。全量转录实测（3194 个会话 / 3 次调用）**0 次**混批，所以不为它打 `finishTurn` 补丁——退化只是变慢，不会更糟。
   **正文单源**：模型写的 `summary` 不交给摘要模型——宿主在会话打开时把 `installCompactionInstructions` 装到会话上（`settingsFrame.installCompactionPatch`），压缩时用内核的 `takePendingCheckpoint` 把正文取走当结果；取走即请求已执行，所以自动阈值压缩（`_runAutoCompaction("threshold")`，排队期间让位）与收口后的手动压缩**永远只压一次**，也不会为同一份正文再发摘要请求。`keepRecentTokens` 由 `applyCompactionBoundary` 落到这一次压缩的会话设置上（`finally` 还原）。压缩完成后发一条 notice（正文来源 / 字数 / tokens 前后）。守卫：`tests/unit/compaction-instructions.test.ts`、`tests/unit/manual-compaction.test.ts`。
 - `plan_update` 只写一处：`handlers().updatePlan()`（`plans.json` + `plan_updated` 帧 + 刷快照），工具自己不碰存储，摘要格式单源 `formatPlanSummary()`。**计划必须同时进快照**（`SnapshotConversationView.plan` → `buildSnapshotState` 恒出 `plan: … ?? null`）：客户端收到任何一帧快照都会整体替换 `state`，快照里没有 `plan` 就等于把刚设上的看板抹掉——只靠 `plan_updated` 帧时，模型一调工具看板亮不到一帧就消失（表现为「`plan_update` 调用无效」）。读计划的地方是 `ClientRuntime.conversationView()`，它读的 `plans` 端口由组合根注入 `createPlanStoreFor(stateStore.dataDir)`——**与 `updatePlan` 写的必须是同一实例**，否则两份 `PlanStore` 会互相覆盖同一份 `plans.json`。守卫：`tests/unit/core-app-goal-handlers.test.ts`（写 → 读 → 组帧一条链）与 `tests/plan-mode-test.mjs`（真服务 + 真模型回包后断言快照里还有计划）。
 
@@ -194,22 +196,22 @@
 
 两条判定各只有一个单源，**都不允许调用点自说一套**：
 
-- **身份** `packages/keel/src/kernel/conversation/kind.ts` 的 `dispatchedConversationOf()` —— `kind` 与 `ephemeral` 一起产出。老 bug 的根因就是它们各说一套：工厂建的是 `subagent`，却因为没传 `ephemeral` 而落了盘，历史列表只认目录里有没有 `.jsonl`，于是转录冒充成用户对话。
-- **放置** `packages/keel/src/domains/sessions/placement.ts` 的 `transcriptPlacementOf()` —— 全函数，只读对话自己的事实（`ephemeral` / `kind` / `botId` / `sessionFile`），调用方传什么不参与判定，所以没有“忘传”这一类 bug。它同时吃掉原先分居两处的两个 `if`（Bot 私聊目录在 `SessionRegistry`，临时对话的内存开关在 SDK 适配器），`OpenSessionOptions` 因此只剩一个 `placement` 旋钮。
+- **身份** `server/core/runtime/kernel/conversation/kind.ts` 的 `dispatchedConversationOf()` —— `kind` 与 `ephemeral` 一起产出。老 bug 的根因就是它们各说一套：工厂建的是 `subagent`，却因为没传 `ephemeral` 而落了盘，历史列表只认目录里有没有 `.jsonl`，于是转录冒充成用户对话。
+- **放置** `server/core/runtime/domains/sessions/placement.ts` 的 `transcriptPlacementOf()` —— 全函数，只读对话自己的事实（`ephemeral` / `kind` / `botId` / `sessionFile`），调用方传什么不参与判定，所以没有“忘传”这一类 bug。它同时吃掉原先分居两处的两个 `if`（Bot 私聊目录在 `SessionRegistry`，临时对话的内存开关在 SDK 适配器），`OpenSessionOptions` 因此只剩一个 `placement` 旋钮。
 
 `persisted` 只有一个派生：`!conv.ephemeral`（`snapshotOf` / 账本 / `dismiss` 的 `includePersisted` 守卫都读它）。**别从 `sessionFile` 有没有值反推** —— 那是运行观测，会话一开就有值，会把账本和守卫一起骗过去（本 issue 的另一半）。账本的 `sessionFile` 也在同一处补写，`get_result` / `resume` / ��跑提示词里“旧记录可在历史里回看”那句话才成立。
 
 `parentId` 是**树边**（缩进 / 家谱 / 连带搬运 / 删父对话前挡住在跑的孩子），不是身份：行归属只对 `kind === "subagent"` 固定出行；派生对话照普通对话的规矩走（`hasHistoryRow` 有就交给历史行）。`isRunKind()`（`subagent | child`）是**派发面**的唯一谓词（快照 / 账本 / `get_result` / `steer` / `wait_all` / 家谱搬运 / 删父遮挡 / 只读记忆），别在调用点另写 `kind === "subagent"` 的组合。守卫：`tests/unit/subagent-persistence-placement.test.ts`、`tests/unit/conversation-rows.test.ts`、`tests/unit/core-app-subagent-runtime.test.ts`。
 
-子代理自述「做完了」不算证据。`conversation(action="complete")` 除 `summary` 外要求同时给 `evidence`：`{files:[], commands:[]}`（改过的文件、跑过的验证命令）、`{none:true}`（只读任务，声明没有文件改动）或 `{blocked:"原因"}`（做不完，如实报）。归一只在 `packages/keel/src/subagent-evidence.ts`：路径按 `/` 归一、命令压空白、去重并限量（50 文件 / 20 命令 / 单条 400 字符），空对象判非法。
+子代理自述「做完了」不算证据。`conversation(action="complete")` 除 `summary` 外要求同时给 `evidence`：`{files:[], commands:[]}`（改过的文件、跑过的验证命令）、`{none:true}`（只读任务，声明没有文件改动）或 `{blocked:"原因"}`（做不完，如实报）。归一只在 `server/core/runtime/subagent-evidence.ts`：路径按 `/` 归一、命令压空白、去重并限量（50 文件 / 20 命令 / 单条 400 字符），空对象判非法。
 
 对账不接受自述：`collectTranscriptFacts()` 从子代理自己的转录里抽**真改过的文件**（写入类工具调用的 path/file_path/paths/files，名单复用 `subagent-security-gate.ts` 的 `SUBAGENT_WRITE_TOOL_NAMES`）与**真跑过的命令**（bash/powershell 调用的 command、`bashExecution` 的 command+exitCode、`toolResult.isError` 回落标失败）。只有可证伪的冲突才驳回：声称跑过的命令在转录里找不到 / 那条命令在转录里失败 / 声称 `none` 但转录有写入；改过但未声明的文件、声称改过却找不到写入调用的文件只记疑点并降级 `partial`（bash 里 `sed`/`mv` 也会改文件，不能一票否决）。驳回时 `complete` 抛错并把矛盾列给子代理，让它先修正再登记；通过后证据存到 `conv.subagentEvidence`，裁决 `pass / partial / unverified / blocked` 随 `wait_all`、`get_result`、`list` 一并呈现（完成通知只带结果尾部，不带裁决）；同一裁决经 `ConversationSummary.subagentVerdict` 进左栏，`unverified / partial / blocked` 显示证据角标（`pass` 不占位），别让「没验证」看起来像「已验证」。缺证据不阻塞收口，但状态必须显示 `unverified`，父代理据此决定是否复核——宁可显式未验证，不要假成功。
 
-**完成通知在 pi 与通用引擎上是同一份，终态收口也只有一个出口**：`packages/keel/src/app/subagent-settlement.ts` 管「一次跃迁、一份事实」——注册表幂等 → 账本 `finish()`（首个终态胜出，`prompt` 不被摘要覆盖）→ 一笔通知；`conversation complete` 与回合结束走同一个出口，同一个 run 不会发两条。`packages/keel/src/subagent-notices.ts` 管「怎么送出去」：渲染 + 400ms 合并 + 60s/2 批限速顺延 + 提交点在后；开关判据只有 `shouldAutoNotify()`（只有 `notifyOnDone: false` 与 `"manual"` 关掉，未传即开），开关随 run 存注册表，所以 `complete` 也遵守。引擎只提供四个口：投递、提交、幂等读（`isNoticeSettled`）、告警——通知队列**不写生命周期**（完成事实由收口处落账本，`record` 口已删除）。限速状态只随投递成功前进，顺延截止是绝对时间（上次投递 + 窗口），到点无条件投：延迟有界、绝不静默丢（#1120）。投递两边同名同语义（`ClientRuntime.noteConversation` / `UniversalSession.noteConversation`）：父对话在跑一轮就排队等本轮收尾、空闲就开新一轮，**绝不 abort 用户正在看的那一轮**；对话没了 / 只读 / 已释放就抛错，让投递方记「未通知」而不是谎报。事实落点按引擎各自的持久层实现：pi 写运行账本的 `notifiedAt`/`notifyError`，通用引擎写会话上的 `subagentNotifyAt`/`subagentNotifyError`。只在 `done` / `failed` 收口时发：被 stop 的写账本 `canceled`、不发通知；派发即失败由同步报错告知父对话，不补异步通知。`"manual"` 与 `conversation(action="complete")` 仍只有 pi 引擎支持，通用引擎在派发处如实拒绝。守卫：`tests/unit/subagent-notices.test.ts`（正文 / 开关 / 合并 / 限速顺延 / 提交点 / 一 run 一条；假时钟必须与定时器锁步，否则中间重试看到的是未来时间）、`tests/unit/subagent-settlement.test.ts`（一次跃迁、账本首个终态、通知策略、stop / 派发失败）、`tests/unit/universal-subagents.test.ts`（通用引擎的完成、失败、静默、取消四条）、`tests/unit/subagent-notice-single-source.test.ts`（引擎层不得再写第二份渲染 / 手写开关判据）。
+**完成通知在 pi 与通用引擎上是同一份，终态收口也只有一个出口**：`server/core/runtime/app/subagent-settlement.ts` 管「一次跃迁、一份事实」——注册表幂等 → 账本 `finish()`（首个终态胜出，`prompt` 不被摘要覆盖）→ 一笔通知；`conversation complete` 与回合结束走同一个出口，同一个 run 不会发两条。`server/core/runtime/subagent-notices.ts` 管「怎么送出去」：渲染 + 400ms 合并 + 60s/2 批限速顺延 + 提交点在后；开关判据只有 `shouldAutoNotify()`（只有 `notifyOnDone: false` 与 `"manual"` 关掉，未传即开），开关随 run 存注册表，所以 `complete` 也遵守。引擎只提供四个口：投递、提交、幂等读（`isNoticeSettled`）、告警——通知队列**不写生命周期**（完成事实由收口处落账本，`record` 口已删除）。限速状态只随投递成功前进，顺延截止是绝对时间（上次投递 + 窗口），到点无条件投：延迟有界、绝不静默丢（#1120）。投递两边同名同语义（`ClientRuntime.noteConversation` / `UniversalSession.noteConversation`）：父对话在跑一轮就排队等本轮收尾、空闲就开新一轮，**绝不 abort 用户正在看的那一轮**；对话没了 / 只读 / 已释放就抛错，让投递方记「未通知」而不是谎报。事实落点按引擎各自的持久层实现：pi 写运行账本的 `notifiedAt`/`notifyError`，通用引擎写会话上的 `subagentNotifyAt`/`subagentNotifyError`。只在 `done` / `failed` 收口时发：被 stop 的写账本 `canceled`、不发通知；派发即失败由同步报错告知父对话，不补异步通知。`"manual"` 与 `conversation(action="complete")` 仍只有 pi 引擎支持，通用引擎在派发处如实拒绝。守卫：`tests/unit/subagent-notices.test.ts`（正文 / 开关 / 合并 / 限速顺延 / 提交点 / 一 run 一条；假时钟必须与定时器锁步，否则中间重试看到的是未来时间）、`tests/unit/subagent-settlement.test.ts`（一次跃迁、账本首个终态、通知策略、stop / 派发失败）、`tests/unit/universal-subagents.test.ts`（通用引擎的完成、失败、静默、取消四条）、`tests/unit/subagent-notice-single-source.test.ts`（引擎层不得再写第二份渲染 / 手写开关判据）。
 
 **插话（中断接续）不是完成，别再让父对话「以为它结束了」**：一次插话在 pi 上是「先中止当前轮、再在同一会话开新一轮」（`turn-submission.ts` 的 `shouldHybridAbort` / `deliverAs: steer` 都走这条）。中止的那一轮在 SDK 里是**正常 resolve** 的（`prompt()` 不抛），所以中止判定只能取 SDK 的 `agent_settled{aborted}`——`TurnRunner` 把它记进 `abortedRuns`，收口时把 `done` 翻成 `aborted`（`done` 之外的结论照旧：失败仍是失败）。收到 `aborted` 时 `client-assembly` 收口成 `stopped`（账本 `canceled`、**不发**完成通知），插话带来的新一轮开跑时再由 `SubagentRuntime.reopen(id, "continuation")` 把 run 重新挂回在跑，那一轮真收口才是父对话该看到的那条回执。同一处还收掉了「投递成功 = 这一轮跑完」的错觉：`TurnRunner.deliver()` **不提供**收尾回调（`prompt()` 可能只是把输入排进别人正在跑的一轮，甚至延到下一轮），`runSubagentTurn` 的成功路径也不再自己收口——终态只有一个来源：`TurnEvents.onTurnSettled` → `SubagentRuntime.settle` → `settlement`。「返工重开」只有 `reopenRun()` 一个实现，两种意图：`resume`（显式再派活 / `conversation(action="steer")` 对空闲子代理，任何终态都重开）与 `continuation`（中断后自动接上的一段，**只**重开 `stopped` 的：已 `done` 的 run 不因用户自己再聊一轮就给父对话再发一条）。守卫：`tests/unit/core-domain-turns.test.ts`（aborted 收口 / 标记只跟一轮 / 失败不被冲掉）、`tests/unit/core-app-subagent-runtime.test.ts`（中断只写 canceled 不通知、接上的一段跑完才通知、`continuation` 不重开已完成的 run）。
 
-`wait_all` 不再轮询。`packages/keel/src/subagent-settle.ts` 的 `SubagentSettleRegistry` 只提供**边沿**：运行 id 变化即唤醒订阅者，等待方醒来重算是否真的收口（并重扫新派生的后代与待交付请示）。`agent-service` 在回合结束、停止、移出、问卷队列变化、完成通知投递状态变化处 `notify/notifyAll`，`dispose` 时 `shutdown`。单次等待切片 30s，等待上限仍由看门狗 cap 决定；通用引擎（`universal-session.ts`）用自身的子代理监听实现同一接口，语义一致。判定「已收口」只有一条：拿不到快照（已移出/已结束回收）或显式终态，等待与「还剩谁」共用 `isSettled`，避免出现「全都完成了却报还有人在跑」。
+`wait_all` 不再轮询。`server/core/runtime/subagent-settle.ts` 的 `SubagentSettleRegistry` 只提供**边沿**：运行 id 变化即唤醒订阅者，等待方醒来重算是否真的收口（并重扫新派生的后代与待交付请示）。`agent-service` 在回合结束、停止、移出、问卷队列变化、完成通知投递状态变化处 `notify/notifyAll`，`dispose` 时 `shutdown`。单次等待切片 30s，等待上限仍由看门狗 cap 决定；通用引擎（`universal-session.ts`）用自身的子代理监听实现同一接口，语义一致。判定「已收口」只有一条：拿不到快照（已移出/已结束回收）或显式终态，等待与「还剩谁」共用 `isSettled`，避免出现「全都完成了却报还有人在跑」。
 
 一次调用可以扇出：`spawn` 的 `tasks[]` 一次派多个，先整批校验（prompt、key 形状与唯一性、模板可用、思考档位、隔离模式）再启动，一个不合法就一个都不启动；单批上限 `SUBAGENT_FANOUT_MAX = 16`，启动并发窗口 4（不与并发上限抢名额）。每个 task 可带 `key`（字母数字与 `_.-`，≤40），工具把 `key → 运行身份` 记在**本对话工具实例**的有界表（256 项）里，`wait_all / get_result / steer / stop` 的 `runIds` 接受 key 或真实 id。`steer` 回执区分 `delivered`（送进当前回合）/ `queued`（门关着，已挂起，门一开必定开新一轮）/ `restarted`（本来空闲，同会话开新一轮）/ `missed`（没有可投递通道），父代理不必猜。
 
@@ -217,7 +219,7 @@
 
 ## 运行账本与重启续跑
 
-子代理的工作不能因为重启就消失。`packages/keel/src/subagent-ledger.ts` 把每次派发落到 `<dataDir>/subagent-runs/<runId>/`：
+子代理的工作不能因为重启就消失。`server/core/runtime/subagent-ledger.ts` 把每次派发落到 `<dataDir>/subagent-runs/<runId>/`：
 
 ```
 status.json     机器可读的当前状态（原子替换，最后写者胜）
@@ -252,7 +254,7 @@ Claude Code、Codex、Agy 与 Durable 共用 Universal 会话里的 `AskUserWait
 
 ## 引擎与原生 CLI 的共用检测
 
-`packages/keel/src/engine-catalog.ts` 是引擎 ID、包名、安装命令和独立 CLI 能力的单源，供引擎管理、协议类型和 CLI 工作台使用。`server/engine-cli.ts` 统一解析 PATH、常见安装目录和全局包的 `package.json.bin`，并生成不经过 shell 的 `{file, args}`；版本探针、Claude/Codex 驱动与原生 PTY 都使用这份结果，不再各自维护路径查找逻辑。全局包位置继续复用 `global-loader.ts`，只安装库或残缺 bin 不代表存在可启动的 CLI。
+`server/core/runtime/engine-catalog.ts` 是引擎 ID、包名、安装命令和独立 CLI 能力的单源，供引擎管理、协议类型和 CLI 工作台使用。`server/engine-cli.ts` 统一解析 PATH、常见安装目录和全局包的 `package.json.bin`，并生成不经过 shell 的 `{file, args}`；版本探针、Claude/Codex 驱动与原生 PTY 都使用这份结果，不再各自维护路径查找逻辑。全局包位置继续复用 `global-loader.ts`，只安装库或残缺 bin 不代表存在可启动的 CLI。
 
 引擎的 SDK/运行时可用性与独立 CLI 能力分别判断：Pi/DSH/Durable 可通过 SDK 或运行树工作；Pi Durable 没有独立 CLI；DSH 的 `dsh` 需要 profile，不能假设其包含默认终端界面。CLI 工作台的能力与启动约束见 [终端架构](architecture-terminal.md#原生-cli-工作台)。单项和批量引擎探测使用同一登记表与 TTL 缓存。
 
@@ -281,7 +283,7 @@ Claude Code、Codex、Agy 与 Durable 共用 Universal 会话里的 `AskUserWait
 - **引擎身份与模型目录由驱动声明**：宿主不再按字面量 `driver.id === "claude-code"` 猜。驱动声明 `engineId`（`claude-code` → `claude`：那个前缀同时是已落盘的模型 id 命名空间，改不得）、`builtinModels`（预填模型表）、`normalizeModelId`（存量 id 归一化）。新增引擎照这个口子声明，别再往 `universal-session` 里加字符串比较。
 - **起进程之前先占住连接**：`AcpAgentDriver.claimGeneration()` 是唯一入口。反过来（先 `spawn` 再 `beginOpen`）会在"等适配器解析/自动安装"的窗口里漏进程：对端拿走槽之后 `beginOpen` 抛错，刚起的子进程 stdin 不关、永不退出。同理，回合在跑时不做引擎侧分叉（`forkSession` 直接返回 `""` 回落上下文重建），否则同一个会话文件上会有两个适配器进程。
 
-- **中断的回合必须补终态 toolCall**（#1113）：`finalizeTurn` 被 stop / 驱动报错 / ACP 超时打断时，已经发出去的 `toolCall` 不会有结果。不补的话孤儿调用落进转录，前端工卡永远停在「运行中」，与左栏「已完成」矛盾。`UniversalSession.closeOrphanToolCalls()` 在搬运完 `pendingToolResults` 后补一条 `isError: true` 的合成结果（`t-<callId>`），主回合与子代理回合都在落盘前调用它；正常收尾是纯 no-op；**只扫本回合**（从本轮 assistant 消息到转录末尾），历史孤儿不重补——把陈年结果补到末尾会破坏「调用后面紧跟结果」的配对语义（重建上下文尤其敏感），那半截交给前端兜底。**判据与文案单源在 `packages/keel/src/dangling-tools.ts`**（pi 侧修转录文件用的是同一套：`findDanglingToolCalls` / `danglingToolResultText("interrupted")`），通用引擎只负责把合成结果当场落进会话，不另写第二份规则。前端再兜一层：`resolveToolStatusState()` 把「无 result、无 status、消息也不再流式、**回合也停了**」判成 `interrupted`（`toolInterrupted`），历史转录里的孤儿也能自愈——判据必须用回合级 streaming（`ToolView.turnStreaming`）：pi 会把中间那条 assistant 消息先落进 messages，多工具回合里用消息级标记会把仍在执行的工具误判成中断。守卫：`tests/unit/universal-interrupted-tools.test.ts`、`tests/unit/tool-status-interrupted.test.ts`。
+- **中断的回合必须补终态 toolCall**（#1113）：`finalizeTurn` 被 stop / 驱动报错 / ACP 超时打断时，已经发出去的 `toolCall` 不会有结果。不补的话孤儿调用落进转录，前端工卡永远停在「运行中」，与左栏「已完成」矛盾。`UniversalSession.closeOrphanToolCalls()` 在搬运完 `pendingToolResults` 后补一条 `isError: true` 的合成结果（`t-<callId>`），主回合与子代理回合都在落盘前调用它；正常收尾是纯 no-op；**只扫本回合**（从本轮 assistant 消息到转录末尾），历史孤儿不重补——把陈年结果补到末尾会破坏「调用后面紧跟结果」的配对语义（重建上下文尤其敏感），那半截交给前端兜底。**判据与文案单源在 `server/core/runtime/dangling-tools.ts`**（pi 侧修转录文件用的是同一套：`findDanglingToolCalls` / `danglingToolResultText("interrupted")`），通用引擎只负责把合成结果当场落进会话，不另写第二份规则。前端再兜一层：`resolveToolStatusState()` 把「无 result、无 status、消息也不再流式、**回合也停了**」判成 `interrupted`（`toolInterrupted`），历史转录里的孤儿也能自愈——判据必须用回合级 streaming（`ToolView.turnStreaming`）：pi 会把中间那条 assistant 消息先落进 messages，多工具回合里用消息级标记会把仍在执行的工具误判成中断。守卫：`tests/unit/universal-interrupted-tools.test.ts`、`tests/unit/tool-status-interrupted.test.ts`。
 - **引擎级识图能力要落进模型条目**（#1114）：agy 在 ACP `initialize` 声明 `promptCapabilities.image = true`，发送侧也真按原生 image 块送达，但 `agy models` 的目录只有 id/name。不补 `input: ["image"]` / `vision: true`，状态帧的 `model.vision` 就是 undefined，前端把能看图的模型误报成「不支持识图」，模型下拉也缺视觉图标。补标记在 `AgyDriver.listModels()` 返回处收口（探测 / 缓存 / 内置兜底三条分支都经过）；**条目自己声明过 `vision`/`input` 就照它**（`models.json` override 显式关掉识图时不许被加回来），也不把这条引擎级假设写进 discovery 缓存（缓存只存「发现到的事实」，能力收窄时才退得回来）。守卫：`tests/unit/agy-driver.test.ts`。
 
 - **执行即原版 CLI**：两个引擎都只启动本机 `claude` / `codex`，工具、登录、会话存储、CLAUDE.md/AGENTS.md、CLI 自己的 MCP 与技能全部由 CLI 负责；底座不模拟 CLI 能力。
@@ -323,7 +325,7 @@ Claude Code、Codex、Agy 与 Durable 共用 Universal 会话里的 `AskUserWait
 
 #### 1. 自定义规则库与匹配引擎（`<dataDir>/approval-rules.json`）
 
-规则由 `packages/keel/src/approval-rules.ts` 的 `ApprovalRulesStore` 持久化，所有客户端全局共享。规则在设置面板「审批规则」页可视化编辑与排序，按列表顺序自顶向下匹配，首个命中生效：
+规则由 `server/core/runtime/approval-rules.ts` 的 `ApprovalRulesStore` 持久化，所有客户端全局共享。规则在设置面板「审批规则」页可视化编辑与排序，按列表顺序自顶向下匹配，首个命中生效：
 
 - **适用工具**（tools）：支持单工具（如 `bash`）、多工具组合（如 `["write", "edit", "patch"]`）或通配 `*`；
 - **检查字段**（field）：`command`（命令字符串）、`path`（目标文件路径：认 `path` / `file_path` / `file` 三种写法，见 `extractTargetPath()`，扩展实现如 pi-better-edit 的 `edit` 用 `file`）、`params`（完整参数 JSON 字符串）；
@@ -341,7 +343,7 @@ Claude Code、Codex、Agy 与 Durable 共用 Universal 会话里的 `AskUserWait
 
 #### 2. 三档放行策略（运行时快速免问）
 
-门禁统一在 `ClientSession.askApproval` 入口（纯函数 `approvalSuppressionReason(policy, enabled, categoryId)`，`packages/keel/src/tool-approval.ts`，单测 `tests/unit/tool-approval.test.ts`）：
+门禁统一在 `ClientSession.askApproval` 入口（纯函数 `approvalSuppressionReason(policy, enabled, categoryId)`，`server/core/runtime/tool-approval.ts`，单测 `tests/unit/tool-approval.test.ts`）：
 
 1. **全局关**：设置 →「工具」页的「工具执行审批」总开关（`ClientSettings.toolApprovalEnabled`，默认开，纯运行开关不进预设）。关掉后一切审批都不弹——内置高危检测直接放行、插件 pre guard 的 `ask` 也按放行处理（`withToolGuard` 的 `ask` 分支只改 `needApproval`，最终都经 `askApproval` 定夺）；开关被关掉的那一刻，挂着的待审批项由 `autoApprovePendingApprovals` 全部按批准放行（不让人对着弹窗干等）。
 2. **本对话全部允许**（弹窗按钮，`tool_approval_response.scope = "all"`）：该对话后续任何高危操作都不再询问。
@@ -379,8 +381,8 @@ bash 工具执行前后各拍一次监听快照（`snapshotListeningPorts`，Win
 
 **为什么统一**（issue 记录：面板有、聊天没；`bg_task` 的卡片不渲染）：同一条事实曾经有三个形状 —— 注册表的兼容快照（`state/label/since/logPath`）、插件的 `details.task`（`name/startTime/outputPath`）、`bash` 后台只有裸 `jobId`；前端再按**工具名**（`bg_run/bg_status/…`）判别，工具改名成 `bg_task` 后卡片就没了。现在：
 
-- **形状单源**：`packages/keel/src/protocol-background.ts` 的 `BgJobStatus` / `JOB_TASK_PREFIX` / `BgServer` / `BgJobRow`（`protocol.ts` 只转出；拆出去是因为它有体积预算）。
-- **投影单源**：`packages/keel/src/bg-job-row.ts`★ 的 `bgJobRow()` —— 注册表原生快照与兼容面快照**都**投影成同一种行，`status` 只放那四个词，终态才带 `endedAt/exitCode/error`。`bg_servers` 帧、`bg_task` 回执、`bash({background:true})` 的 `details.job` 全走它。
+- **形状单源**：`server/core/runtime/protocol-background.ts` 的 `BgJobStatus` / `JOB_TASK_PREFIX` / `BgServer` / `BgJobRow`（`protocol.ts` 只转出；拆出去是因为它有体积预算）。
+- **投影单源**：`server/core/runtime/bg-job-row.ts`★ 的 `bgJobRow()` —— 注册表原生快照与兼容面快照**都**投影成同一种行，`status` 只放那四个词，终态才带 `endedAt/exitCode/error`。`bg_servers` 帧、`bg_task` 回执、`bash({background:true})` 的 `details.job` 全走它。
 - **归一一处**：`web/src/bg-task-notification.ts` 的 `bgTaskFromJobRow()`（`BgJobRow` → `BgTaskEntry`，并把 `taskId` 带过来当「能不能停」的判据）+ `web/src/bg-task-registry.ts` 的 `bgTaskEntriesFromToolResult()`（**先读 details 形状，任何工具名都认**；没有 details 才按 `bg_*` / `bg_task` 限门 + 正文正则兜底）。老插件的 `details.task/tasks` 只为回放留着。
 - **终态可回看**：面板与 `rows()` 走 `listAll()`（运行中 + 保留的终态，注册表侧 `maxRetained` 兜底），终态行显示状态/退出码、按钮变「清除」（`forget_bg_job` → `ClientJobs.forget()`，只对终态生效）。
 
@@ -392,8 +394,8 @@ bash 工具执行前后各拍一次监听快照（`snapshotListeningPorts`，Win
 
 **修法（一条出口，所有终态共用）**：
 
-- **载荷单源**：`packages/keel/src/bg-job-notice.ts`★ 的 `jobStartNotice()` / `jobExitNotice()` / `jobProgressNotice()` —— 「给人/模型的正文」+「`details.job`（与工具回执同形）」。completion / failed / killed / timeout / idle / spawn-error 全走终态那一个函数。
-- **投递能力**：`DispatchSession.noteStructured?()`（可选成员）→ `ClientRuntime.noteConversation(id, text, structured?)` → `packages/keel/src/app/note-delivery.ts` 的 `deliverStructuredNote()`：`sendCustomMessage({…, display: true, details}, { triggerTurn: false })`。**不改相位、不烧一轮 token**，条目参与模型上下文，下一轮模型照样知道任务已结束。
+- **载荷单源**：`server/core/runtime/bg-job-notice.ts`★ 的 `jobStartNotice()` / `jobExitNotice()` / `jobProgressNotice()` —— 「给人/模型的正文」+「`details.job`（与工具回执同形）」。completion / failed / killed / timeout / idle / spawn-error 全走终态那一个函数。
+- **投递能力**：`DispatchSession.noteStructured?()`（可选成员）→ `ClientRuntime.noteConversation(id, text, structured?)` → `server/core/runtime/app/note-delivery.ts` 的 `deliverStructuredNote()`：`sendCustomMessage({…, display: true, details}, { triggerTurn: false })`。**不改相位、不烧一轮 token**，条目参与模型上下文，下一轮模型照样知道任务已结束。
 - **投递点**：`BackgroundTaskService` 的 `startScript` / `restartJob`（启动）、`notifyExit` / `notifyProgress`（终态 / 进度）——这是所有引擎的活路径；`host-faces` 的 `onJobExit` / `onJobNotify` 是 `createCoreBackground` 的独立用法。几处共用上面那份载荷，措辞不会漂。
 - **bash 起的任务不重复投**：它们已有工具回执里的 `details.job`（启动那颗），所以 `onJobStart` 只挂在面板/脚本入口，不在注册表层面广播。
 - **回执也带真值**：`bg_task kill` 停完后补一次 `getJobStatus`，把停下来的 job 行放进 `details.job`（不能只回 `{ok:true}`，否则同一轮里面板也不收敛）。
@@ -426,15 +428,15 @@ bash 工具执行前后各拍一次监听快照（`snapshotListeningPorts`，Win
 - **增量读游标按消费者分**（`readNew(id, { consumer })`）：`bg_task(action:"status", incremental:true)` 把对话 id 作为消费者传下来，同一份日志被两个对话同时轮询时各读各的；共用一条游标就会互相偷输出（A 读过的，B 再也看不到）。
 - **快照只有一个形状**：视图（`ClientJobs`）直接交出注册表的 `BgTaskSnapshot`，没有中间的「兼容快照」。旧名字（`state`/`label`/`since`/`logPath`）只在**内核边界** `toJobInfo()` 里翻一次（外部引擎与 `bg_task` 的 `BackgroundJobInfo` 仍用这套叫法）。为什么删：`state` 二态把 failed/killed 压成 `exited`，下游只能靠 `error.startsWith("timeout after")` 反解终态原因——措辞一改（或本地化）就静默失效。现在终态原因是注册表写下的事实字段 `reason`，投影只走 `bgJobRow`。守卫：`tests/unit/bg-tasks-wiring.test.ts`（模块代码里不再出现 `JobSnapshotCompat` / `CompatJobRegistry`、`client.ts` 不许再反解 error 文案）。
 - **远程工作区没有后台任务**：注册表只 spawn 本地进程（远端 pid / 日志 / 存活探测都不在同一套语义里），所以 `background=true` 与 `waitMs` 在远程**明确报错**，不静默退化成前台阻塞（那样模型会以为任务在后台跑，实际这次调用一直等到超时）。报错里给可执行的替代：自己以 detached 方式起（`nohup <cmd> > /tmp/<name>.log 2>&1 &`）再用 `read` 跟日志——它不会出现在后台任务面板、也没有退出通知。
-- **终态只报告，不投递**：`onTerminal` 是挂点，真正喂给会话必须走 `packages/keel/src/domains/turns/gate.ts` 的门（`TurnRunner`）+ `packages/keel/src/session-turns.ts` 的唯一出口（禁直连 `sendUserMessage` / `session.steer`）。
+- **终态只报告，不投递**：`onTerminal` 是挂点，真正喂给会话必须走 `server/core/runtime/domains/turns/gate.ts` 的门（`TurnRunner`）+ `server/core/runtime/session-turns.ts` 的唯一出口（禁直连 `sendUserMessage` / `session.steer`）。
 - **前台等待不是后台任务**（`ClientJobs.runJobWithWait`，唯一实现）：`bash({waitMs})` 的语义是「先前台跑，跑不完才转后台」。等待窗口内跑完的命令结果随那次工具调用返回 → 记录当场 `forget()`（记录 + 日志一起删、不发终态通知），面板/徽标/`maxRetained` 里都不该有一条「已完成」；只有真超时的才 `promote()` 成正式任务（此刻才进面板、退出才通知）。等待中的记录带 `foreground` 标记：不进 `list()/listAll()`、不发 `onProgress`、**不落 metadata**（重启后无需对账，老版本落下的 `foreground` 残骸由 `reconcile()` 丢弃），只有调用方失联时才由 `pruneTerminal()` 在 5 分钟宽限后兜底删除。等待窗口与中止两条路都钉住了：`waitMs` 在注册表边界夹到 `setTimeout` 上限（2^31-1，超了会被 Node 夹成 1ms，「先前台等一会儿」当场变成「立刻转后台」）；`signal` 进来就已是 `aborted` 时走中止分支，不允许在定时器初始化前读它（曾经的 `Cannot access 'timer' before initialization`）。**调方中止 ≠ 转后台**：中止时等进程收干净就把记录连同日志 `forget()`，回执带 `aborted: true`；只回 `completed: false` 会让工具面把 ESC 说成「已转后台」，转录里于是多出一条永远不会有人通知的 `running` 行。**曾经的坑**：每条 `waitMs` 调用都留下一行终态记录，面板长期攒着上百条用户从没起过的「已完成」——自动清理只在阈值（默认关）后才删，看起来就是「从不清理」。
-- **红线遵守**：子进程只走 `server/spawn-child.ts`（异步 spawn + 一个 `stop()` 收整棵树，禁同步子进程）；metadata 只走 `packages/keel/src/versioned-doc.ts`（认不出版本/形状就拒写、不写回，`parseTaskMetadata` 返回 `null` 即 foreign）；定时器一律 1s `setInterval` + `unref`（不用远期 `setTimeout`）。终态保留上限默认 200 条，超出按**结束时间**把最旧的连 metadata 带输出一起删（运行中的永远不动；按开始时间淘汰会把长跑任务刚结束的日志立刻删掉）。时间维度由面板「自动清理」负责：`pruneTerminalOlderThan(thresholdMs)` 按 `endTime`（缺省 `startTime`）批量过期终态记录，只触发一次 `onChange`。
+- **红线遵守**：子进程只走 `server/spawn-child.ts`（异步 spawn + 一个 `stop()` 收整棵树，禁同步子进程）；metadata 只走 `server/core/runtime/versioned-doc.ts`（认不出版本/形状就拒写、不写回，`parseTaskMetadata` 返回 `null` 即 foreign）；定时器一律 1s `setInterval` + `unref`（不用远期 `setTimeout`）。终态保留上限默认 200 条，超出按**结束时间**把最旧的连 metadata 带输出一起删（运行中的永远不动；按开始时间淘汰会把长跑任务刚结束的日志立刻删掉）。时间维度由面板「自动清理」负责：`pruneTerminalOlderThan(thresholdMs)` 按 `endTime`（缺省 `startTime`）批量过期终态记录，只触发一次 `onChange`。
 
 验证：`tests/unit/bg-tasks-registry.test.ts`（终态留存 / 退出码真值 / 输出落盘 / 停止与超时口径 / `onTerminal` 一次 / metadata 版本拒写 / 重启对账 / 兼容壳形状 / **孙进程占住管道时仍按真退出码收场** / **UTF-8 跨 chunk 不被切坏** / **`dispose()` 落 `killed` 真终态** / **已 abort 的 signal 不抛 TDZ** / **`waitMs` 超过 2^31 不失效** / **过户后视图仍看得见老 id 起的任务** / **增量读按消费者分游标** / **首屏输出不含抬头** / **不同 dataDir 各一份注册表**）、`tests/unit/bg-tasks-foreground-wait.test.ts`（窗口内跑完不留记录与文件 / 等待中不进面板 / 超时 promote 后才可见可通知 / **中止回 `aborted` 且记录与日志都不留** / 重启对账丢前台残骸）。
 
 ### 只停止 bash 命令（对话继续）
 
-bash 工具卡片运行中显示「停止」→ 发 `{ type: "abort_bash" }` → `ClientSession.abortBash()`。服务端用内核的 bash 工具（`packages/keel/src/adapters/tools/guarded.ts`，经 `customTools` 按 name 覆盖 SDK 内置 bash；中止句柄由同文件的 `withBashAbortHandle` 登记）：执行时把自己的 AbortController 注册进客户端级 `bashKills` 集合，abort 只杀这些 controller → bash 子进程进程树被杀（工具抛 "Command aborted"，被 agent-loop 捕获成工具错误结果）→ **agent run 与对话继续**；与 SDK `session.abortBash()`（只对扩展 `executeBash` 路径有效，agent 工具路径无效）不同，这里对对话中的 bash 工具调用真实生效。
+bash 工具卡片运行中显示「停止」→ 发 `{ type: "abort_bash" }` → `ClientSession.abortBash()`。服务端用内核的 bash 工具（`server/core/runtime/adapters/tools/guarded.ts`，经 `customTools` 按 name 覆盖 SDK 内置 bash；中止句柄由同文件的 `withBashAbortHandle` 登记）：执行时把自己的 AbortController 注册进客户端级 `bashKills` 集合，abort 只杀这些 controller → bash 子进程进程树被杀（工具抛 "Command aborted"，被 agent-loop 捕获成工具错误结果）→ **agent run 与对话继续**；与 SDK `session.abortBash()`（只对扩展 `executeBash` 路径有效，agent 工具路径无效）不同，这里对对话中的 bash 工具调用真实生效。
 
 命令被中止时 SDK 会把**终止前已输出的内容拼接进工具错误结果**（AI 能看到输出 + "Command aborted"）；随后 `abortBash()` 再 `sendUserMessage` 注入「用户手动停止」提示，让 AI 明确知道是用户手动而非失败。
 
@@ -461,9 +463,9 @@ SDK 内置 `read` 只处理文件（`read("server")` 直接 `EISDIR: illegal ope
 
 参数上额外接受 `file_path` 作为 `path` 的别名（部分客户端/模型习惯发 `file_path`）：schema 里 `path` 仍必填，靠 `prepareArguments` 在校验前把只有 `file_path` 的调用归一成 `path`（两者都给时 `path` 为准），转发内置实现时也带上归一后的 `path`。前端工具卡头的路径提示（`web/src/tool-args.ts`）本来就同时认这两个名（SDK 自带 renderers 亦然）。
 
-**基底也可能是第三方扩展注册的 `read` 或 `bash`**：SDK 的合并链是 `[...扩展注册的工具, ...customTools]` 逐个后写赢，所以覆盖层若直接进创建时的 `customTools` 就会**静默顶掉**扩展的同名工具 —— 而官方 `docs/extensions.md` §Overriding Built-in Tools 明写扩展可以覆盖 `read`/`bash`/`edit`/`write` 等。因此 `bash` / `read` / `write` / `edit` 四处覆盖**不在创建时注册**，改由 `packages/keel/src/tool-overrides.ts` 在会话建好后注入，基底优先取扩展实现 —— 详见下一节「覆盖与第三方扩展同名工具共存」。
+**基底也可能是第三方扩展注册的 `read` 或 `bash`**：SDK 的合并链是 `[...扩展注册的工具, ...customTools]` 逐个后写赢，所以覆盖层若直接进创建时的 `customTools` 就会**静默顶掉**扩展的同名工具 —— 而官方 `docs/extensions.md` §Overriding Built-in Tools 明写扩展可以覆盖 `read`/`bash`/`edit`/`write` 等。因此 `bash` / `read` / `write` / `edit` 四处覆盖**不在创建时注册**，改由 `server/core/runtime/tool-overrides.ts` 在会话建好后注入，基底优先取扩展实现 —— 详见下一节「覆盖与第三方扩展同名工具共存」。
 
-### 覆盖与第三方扩展同名工具共存（`packages/keel/src/tool-overrides.ts`）
+### 覆盖与第三方扩展同名工具共存（`server/core/runtime/tool-overrides.ts`）
 
 pi-web-ui 覆盖了 SDK 内置 `bash` / `read` / `write` / `edit`。SDK 的注册表合并链是 `allCustomTools = [...扩展注册的工具, ...customTools]` 再逐个 `definitionRegistry.set(name, …)` —— **后写赢**：创建时把覆盖塞进 `customTools`，等于让 `docs/extensions.md`「扩展可覆盖内置工具」那句承诺失效（第三方扩展的同名工具永远轮不到，且审查/沙盒类扩展被彻底架空，例如 `@buyong/pi-codex-auto-review` 的 bash 审查完全不触发，命令直接裸奔，issue #750）。
 
@@ -475,11 +477,11 @@ pi-web-ui 覆盖了 SDK 内置 `bash` / `read` / `write` / `edit`。SDK 的注�
 
 四条不变量：① 扩展那份实现的 schema / 描述 / prompt 指引 / 渲染不被替换（扩展独有参数如 better-edit 的 `windows` 照旧可用）；② 覆盖项前置 ⇒ pi-web-ui **插件**注册的同名工具（也是 customTools、比覆盖层后写）仍是最后赢家，与改动前的相对顺序一致；③ 重复注入幂等（同名先剔除再前置）；④ 会话对象形状不符（SDK 改私有字段名）返回 `null`，按「覆盖没装上」降级（等价改动前行为，不会更差）；`extensionRunner` 缺失时同样退回内置基底。
 
-`extractTargetPath()`（`packages/keel/src/approval-rules.ts`）：权限沙箱与审批规则要按「目标文件」判定，必须认三种写法 —— SDK 内置用 `path`、`read` 有 `file_path` 别名、部分扩展（`pi-better-edit` 的 `edit`）用 `file`；只认 `path` 会在叠上扩展实现后取到空串、被判成工作区内而**静默放行**。规则引擎的 `path` 字段走同一个函数。
+`extractTargetPath()`（`server/core/runtime/approval-rules.ts`）：权限沙箱与审批规则要按「目标文件」判定，必须认三种写法 —— SDK 内置用 `path`、`read` 有 `file_path` 别名、部分扩展（`pi-better-edit` 的 `edit`）用 `file`；只认 `path` 会在叠上扩展实现后取到空串、被判成工作区内而**静默放行**。规则引擎的 `path` 字段走同一个函数。
 
 开关仍是行为开关（`readDirEnabled`），不进 `tool-manager.ts` 的 `AGENT_TOOL_CATALOG`；DSH 引擎无 customTool 注册面，不接。工具定义提示词遵循纯英文约定（`tests/unit/tool-prompt-hygiene.test.ts`）。回归：`tests/unit/tool-overrides.test.ts`（基底解析 / 前置顺序 / 幂等 / 降级）、`tests/unit/read-dir.test.ts`（`withReadDirSupport` 的 schema、描述、转发与目录分支）、`tests/unit/approval-rules.test.ts`（`extractTargetPath` 与规则字段）。
 
-### 审查者模式：自动委派（`packages/keel/src/delegate-mode.ts`）
+### 审查者模式：自动委派（`server/core/runtime/delegate-mode.ts`）
 
 「强制 AI 开持久子代理」的服务端实现，形态是**会话级开关 + 全自动路由 + 纯委派闸门**（默认关）：
 
@@ -493,7 +495,7 @@ pi-web-ui 覆盖了 SDK 内置 `bash` / `read` / `write` / `edit`。SDK 的注�
 
 落盘执行对话持有普通对话 runtime，与目标模式的执行对话共用项目计数（默认上限 `12`，`KEEL_MAX_OPEN_CONVERSATIONS` 可调），超限按 LRU 收起空闲对话，仍满员时抛错并提示关掉模式或先释放名额。
 
-### 计划模式：只规划不实施（`packages/keel/src/plan-mode.ts`）
+### 计划模式：只规划不实施（`server/core/runtime/plan-mode.ts`）
 
 目标条**展开行**里有个 **计划** 按钮（`host:goal-plan` 槽位，DSH 引擎不渲染 —— 它没有 customTools 注册面，闸门无处可挂）。它经历了两次调整：① 从输入框工具条的开关（`host:composer-plan`）搬进目标条 —— 语义是「拿你在这个框里写的输入去做规划」，与目标同属一条线，所以只挂编辑行、**不进折叠药丸**；② 现行为**「下一次设目标时顺带开计划模式」的一次性修饰**：按钮的按下态可见（`aria-pressed` → `.goalbar-btn.action[aria-pressed="true"]`，见 `styles.css`），`set_goal` / `start_goal_wizard` 发出后立刻 `setGoalPlan(false)` 消费掉，避免出现「按钮亮着但闸门没开」的第二个真相源（历史上曾短暂改成「点一下直接发」的一次性动作，但目标撰写态里的草稿是**目标文本**、走 `set_goal`，没有独立的 `prompt` 出口，直接发会把目标当成普通消息，故未采用）。目标模式被关掉（`goalModeEnabled=false`，整条目标区不渲染）时它也跟着一起隐藏。闸门本身仍是会话级、热生效：开启后**本对话只调研 + 出实施计划，不做任何改动**，产物是 `plan_update` 步骤看板（PlanBoard）+ 计划正文。**关闸门的唯一出口是计划看板里的「开始实施」**（PlanBoard.tsx：`set_plan_mode{false}` + 发一条实施请求）—— 删掉开关语义后必须补这个出口，否则进得去出不来。**与目标模式正交**：目标模式是「让执行者把目标做完」，计划模式是「先别动，把方案给我」。
 

@@ -8,12 +8,12 @@ import {
 	dismissConversation,
 	renameConversation,
 	renameSession,
-} from "../../packages/keel/src/domains/sessions/index.js";
+} from "../../server/core/runtime/domains/sessions/index.js";
 import {
 	Conversation,
 	type ConversationInit,
 	ConversationRegistry,
-} from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/kernel/conversation/index.js";
 
 /**
  * 会话管理操作域：删除 / 重命名 / 关闭只碰「文件 + 注册表 + 相位」，

@@ -4,7 +4,7 @@ import type { AgentEngineCapabilities, PromptAttachment, SlashCommandInfo } from
 import {
 	extractPlanStepsFromMarkdown,
 	normalizeSolPlanToPlanSteps,
-} from "../../../packages/keel/src/adapters/tools/plan-update.js";
+} from "../../core/runtime/adapters/tools/plan-update.js";
 import {
 	BaseAgentDriver,
 	type AgentEventSink,

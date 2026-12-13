@@ -10,8 +10,8 @@ import {
 	type BgTaskSnapshot,
 } from "../../server/bg-tasks/index.js";
 import { createCoreBackground } from "../../server/core-background-adapter.js";
-import { makeBgTaskTool } from "../../packages/keel/src/adapters/tools/bg-task.js";
-import { createGuardedBuiltinTools } from "../../packages/keel/src/adapters/tools/guarded.js";
+import { makeBgTaskTool } from "../../server/core/runtime/adapters/tools/bg-task.js";
+import { createGuardedBuiltinTools } from "../../server/core/runtime/adapters/tools/guarded.js";
 
 const tempDirs: string[] = [];
 afterEach(() => {

@@ -1,5 +1,5 @@
-import type { ChatModeTranscript } from "../packages/keel/src/adapters/sdk/chat-mode.js";
-import type { PresetEntryResult, PresetTranscriptPort } from "../packages/keel/src/contracts/presets.js";
+import type { ChatModeTranscript } from "./core/runtime/adapters/sdk/chat-mode.js";
+import type { PresetEntryResult, PresetTranscriptPort } from "./core/runtime/contracts/presets.js";
 import { appendModeEntry, MODE_ENTRY_TYPES } from "./chat-mode-entries.js";
 import { readPermissionFromSession } from "./permission-preset.js";
 

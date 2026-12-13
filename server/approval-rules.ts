@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/approval-rules.js";
+export * from "./core/runtime/approval-rules.js";

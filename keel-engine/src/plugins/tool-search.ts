@@ -1,4 +1,5 @@
 import type { PluginDef } from "../kernel/types.js";
+import { BUILTIN_TOOL_DESCRIPTIONS } from "../../../server/core/contracts/tool-descriptions.js";
 import { textResult } from "../runtime/tool-registry.js";
 
 export interface ToolSearchPluginOptions {
@@ -22,9 +23,9 @@ export function createToolSearchPlugin(options: ToolSearchPluginOptions = {}): P
 			ctx.effect(
 				tools.register({
 					name: "tool_search",
+					capabilities: [],
 					namespace: "core",
-					description: "Search deferred tools by keyword and activate matching tools for subsequent turns.",
-					readOnly: true,
+					description: BUILTIN_TOOL_DESCRIPTIONS.tool_search,
 					parameters: {
 						type: "object",
 						properties: {

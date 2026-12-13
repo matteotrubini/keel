@@ -7,7 +7,7 @@ import {
 	normalizeUiLayout,
 } from "../../server/client-state.js";
 import type { ClientSettings } from "../../server/client-state.js";
-import type { StatePort } from "../../packages/keel/src/contracts/ports.js";
+import type { StatePort } from "../../server/core/runtime/contracts/ports.js";
 import {
 	applySettingsPatch,
 	buildSettingsView,
@@ -15,7 +15,7 @@ import {
 	SettingsStore,
 	settingsStateKey,
 	type SettingsViewInput,
-} from "../../packages/keel/src/domains/settings/index.js";
+} from "../../server/core/runtime/domains/settings/index.js";
 
 /** 宿主注入的提示词归一规则：单源在 `server/client-state.ts`（token 表仍归 prompt-composer）。 */
 const PROMPT = { normalizePromptOverrides, normalizePromptDisabled };

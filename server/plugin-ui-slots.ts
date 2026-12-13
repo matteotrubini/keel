@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/plugin-ui-slots.js";
+export * from "./core/runtime/plugin-ui-slots.js";

@@ -1,6 +1,6 @@
 import type { Express } from "express";
 import { MAX_CUSTOM_CLIS, customCliStore } from "./custom-cli-store.js";
-import { StorageBlockedError } from "../packages/keel/src/versioned-doc.js";
+import { StorageBlockedError } from "./core/runtime/versioned-doc.js";
 
 /**
  * 「我的 CLI」的三个 HTTP 端点（列表 / 保存 / 删除）。

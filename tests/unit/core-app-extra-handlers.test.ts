@@ -6,13 +6,13 @@ import {
 	ClientRuntime,
 	type ClientFrames,
 	type ClientRuntimeOptions,
-} from "../../packages/keel/src/app/client-runtime.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
-import type { SandboxLocated, SandboxPort } from "../../packages/keel/src/contracts/sandbox.js";
-import { sessionListLimitOf } from "../../packages/keel/src/domains/history/index.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { PI_AGENT_PRESETS, PI_PERMISSION_OPTIONS } from "../../packages/keel/src/tool-catalog.js";
+} from "../../server/core/runtime/app/client-runtime.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
+import type { SandboxLocated, SandboxPort } from "../../server/core/runtime/contracts/sandbox.js";
+import { sessionListLimitOf } from "../../server/core/runtime/domains/history/index.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import { PI_AGENT_PRESETS, PI_PERMISSION_OPTIONS } from "../../server/core/runtime/tool-catalog.js";
 import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 /** 只记「排了几次合并出帧」的时钟：`publisher.request()` 走 `after()`，不需要真跑定时器。 */
@@ -158,6 +158,7 @@ describe("app · extra-handlers（端口/域已齐、只差 handler 的 7 个成
 						firstMessage: "这里有一个 needle 命中",
 						messageCount: 1,
 						modified: 1_700_000_000_000,
+						editedAt: 1_700_000_000_000,
 						cwd: dir,
 						anchors: [{ role: "user", timestamp: 1_700_000_000_000 }],
 					},

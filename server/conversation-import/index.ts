@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { UiMessage } from "../protocol.js";
 import type { UniversalConversation } from "../universal/universal-types.js";
 import { UniversalSessionStore } from "../universal/session-store.js";
-import { normalizePathKey } from "../../packages/keel/src/projects-schema.js";
+import { normalizePathKey } from "../core/runtime/projects-schema.js";
+import { parseExportedTranscript } from "./export.js";
 import { agyImportSource } from "./engines/agy.js";
 import { claudeImportSource } from "./engines/claude.js";
 import { codexImportSource } from "./engines/codex.js";
 import { dshImportSource } from "./engines/dsh.js";
 import { opencodeImportSource } from "./engines/opencode.js";
+import { piImportSource } from "./engines/pi.js";
 import { IMPORT_ENGINES, type ImportEngineId, type ImportSessionMeta, type ImportSource } from "./types.js";
 
 export { IMPORT_ENGINES, isImportEngineId } from "./types.js";
@@ -24,6 +26,7 @@ const SOURCES: Record<ImportEngineId, ImportSource> = {
 	agy: agyImportSource,
 	opencode: opencodeImportSource,
 	dsh: dshImportSource,
+	pi: piImportSource,
 };
 
 export interface ImportEngineInfo {
@@ -235,4 +238,60 @@ export async function applyConversationImport(options: ApplyImportOptions): Prom
 		});
 	}
 	return result;
+}
+
+/**
+ * 导出件回导（Markdown 或中性 JSONL）：文本 → 一条新对话。
+ *
+ * 为什么放在这里：它与「外部引擎导入」共用同一条落库路径（`UniversalSessionStore` +
+ * `pendingContextRebuild`），只是来源从"某个引擎的目录"变成"一段文本"。于是
+ * 「导出带走 → 在另一台机器导入回来」不需要任何引擎私有格式。
+ *
+ * 边界：不猜引擎——`engine` 由调用方给（客户端知道当前用哪个引擎看这条对话）。
+ */
+export interface ImportNeutralOptions {
+	readonly dataDir: string;
+	readonly engine: string;
+	readonly cwd: string;
+	readonly text: string;
+	readonly title?: string;
+}
+
+export interface ImportNeutralResult {
+	readonly id: string;
+	readonly title: string;
+	readonly messages: number;
+}
+
+export const MAX_NEUTRAL_TEXT_BYTES = 4 * 1024 * 1024;
+
+export async function importNeutralTranscript(options: ImportNeutralOptions): Promise<ImportNeutralResult> {
+	if (options.text.length > MAX_NEUTRAL_TEXT_BYTES) {
+		throw new Error(`neutral transcript is too large (> ${MAX_NEUTRAL_TEXT_BYTES} bytes)`);
+	}
+	// 自动识别：Markdown 导出件（首行 `# 标题`）与中性 JSONL 都收。
+	const messages = parseExportedTranscript(options.text, "neutral");
+	if (messages.length === 0) throw new Error("neutral transcript has no readable messages");
+
+	const store = new UniversalSessionStore(options.dataDir, options.engine);
+	const firstUser = messages.find((message) => message.role === "user");
+	const title =
+		options.title?.trim() ||
+		(typeof firstUser?.content?.[0] === "object" && firstUser.content[0]?.type === "text"
+			? String(firstUser.content[0].text).slice(0, 80)
+			: "Imported transcript");
+	const now = Date.now();
+	const conv: UniversalConversation = {
+		engine: options.engine,
+		cwd: options.cwd,
+		id: randomUUID(),
+		title,
+		createdAt: messages[0]?.timestamp ?? now,
+		updatedAt: messages.at(-1)?.timestamp ?? now,
+		messages,
+		// 没有 driverSessionId：下一轮由宿主按本地消息重建上下文（与回滚后的路径同一条）。
+		pendingContextRebuild: true,
+	};
+	await store.saveConversation(options.cwd, conv);
+	return { id: conv.id, title: conv.title, messages: messages.length };
 }

@@ -2,9 +2,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computeFileHash } from "../../packages/keel/src/hashline-engine.js";
-import { makePatchTool, type PatchToolOptions } from "../../packages/keel/src/adapters/tools/patch.js";
-import type { LspPort } from "../../packages/keel/src/contracts/lsp.js";
+import { computeFileHash } from "../../server/core/runtime/hashline-engine.js";
+import { makePatchTool, type PatchToolOptions } from "../../server/core/runtime/adapters/tools/patch.js";
+import type { LspPort } from "../../server/core/runtime/contracts/lsp.js";
 import { clearResolveBinaryCache, getLiveLspDiagnostics, globalLspPool, makeLspTool } from "../../server/lsp-tool.js";
 
 /**

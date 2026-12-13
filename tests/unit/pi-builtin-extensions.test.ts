@@ -8,9 +8,9 @@ import {
 	PI_SESSION_BUILTIN_EXTENSIONS,
 	piAllBuiltinExtensions,
 	piSessionBuiltinExtensions,
-} from "../../packages/keel/src/adapters/sdk/pi-builtin-extensions.js";
-import { openTurnSession } from "../../packages/keel/src/adapters/sdk/session-opener.js";
-import { applyAgentToolsGating } from "../../packages/keel/src/tool-catalog.js";
+} from "../../server/core/runtime/adapters/sdk/pi-builtin-extensions.js";
+import { openTurnSession } from "../../server/core/runtime/adapters/sdk/session-opener.js";
+import { applyAgentToolsGating } from "../../server/core/runtime/tool-catalog.js";
 import { getSdkBuiltinExtensionFactories } from "../../server/sdk-builtin-extensions.js";
 
 /**

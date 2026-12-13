@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/engine-capabilities.js";
+export * from "./core/runtime/engine-capabilities.js";

@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 import {
 	displacePrevious,
 	rebindSession,
 	type RebindContext,
-} from "../../packages/keel/src/domains/sessions/rebind.js";
+} from "../../server/core/runtime/domains/sessions/rebind.js";
 import {
 	createRetainOnDisplace,
 	retainFactsOf,
 	shouldRetainOnDisplace,
-} from "../../packages/keel/src/domains/sessions/retain.js";
-import { createWorkspaceSwitcher } from "../../packages/keel/src/domains/sessions/workspace.js";
-import { ConversationPinIndex, mergePinState } from "../../packages/keel/src/domains/sessions/pins.js";
+} from "../../server/core/runtime/domains/sessions/retain.js";
+import { createWorkspaceSwitcher } from "../../server/core/runtime/domains/sessions/workspace.js";
+import { ConversationPinIndex, mergePinState } from "../../server/core/runtime/domains/sessions/pins.js";
 
 interface Harness {
 	registry: ConversationRegistry<Conversation>;

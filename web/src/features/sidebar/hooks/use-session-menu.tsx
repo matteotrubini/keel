@@ -1,6 +1,7 @@
 import { useCallback, useRef, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 import { copyText } from "../../../clipboard";
 import { composeToComposer } from "../../../composer-bridge";
+import { apiFetch } from "../../../api-client";
 import { contextMenuItems, openContextMenu, type ContextMenuRequest } from "../../../context-menu-state";
 import { useT } from "../../../i18n";
 import { openQuickAsk, type QuickAskReferenceSource } from "../../../quick-ask";
@@ -24,6 +25,8 @@ export function useSessionMenu({
 	setRenameDraft,
 	setRenaming,
 	onUiAction,
+	onHandoff,
+	sessionEngine,
 }: {
 	uiContextSession?: UiSlotEntry[];
 	quickAskReferenceMenus: boolean;
@@ -45,6 +48,10 @@ export function useSessionMenu({
 	setRenameDraft: Dispatch<SetStateAction<string>>;
 	setRenaming: Dispatch<SetStateAction<string | null>>;
 	onUiAction?: (item: UiSlotEntry, value?: string, target?: { id: string; kind?: string; label?: string }) => void;
+	/** 交接给其它引擎：交给 LeftPanel 打开悬浮菜单（菜单项只在有活对话时出现）。 */
+	onHandoff?: (conversationId: string, anchor: { x: number; y: number }) => void;
+	/** 当前会话的引擎：universal 的摘要不带 `engine`，导出处需要回落。 */
+	sessionEngine?: string;
 }) {
 	const t = useT();
 	const sessionMenuRef = useRef<{ x: number; y: number; target: SessionMenuTarget } | null>(null);
@@ -137,6 +144,16 @@ export function useSessionMenu({
 					const conv = conversations.find((c) => c.id === scopeId);
 					const sid = conv?.sessionId || extractSessionIdFromPath(conv?.sessionFile);
 					return sid ? entry : { ...entry, when: [...(entry.when ?? []), "disabled"] };
+				}
+				if (entry.id === "host:conv-export-download") {
+					return scopeId ? entry : { ...entry, hidden: true };
+				}
+				if (entry.id === "host:conv-export-md") {
+					return scopeId ? entry : { ...entry, hidden: true };
+				}
+				if (entry.id === "host:conv-handoff") {
+					// 只有「活着的 universal 对话」能交接：历史行只是文件，交给谁都没有可续的会话。
+					return scopeId ? entry : { ...entry, hidden: true };
 				}
 				if (entry.id === "host:conv-quote")
 					return conversationRefCapability && (takeId || target.kind === "history")
@@ -248,6 +265,63 @@ export function useSessionMenu({
 				}
 				return;
 			}
+			if (entry.id === "host:conv-export-download") {
+				const id = sessionMenuRef.current?.target.kind === "running" ? sessionMenuRef.current.target.id : "";
+				const conv = conversations.find((item) => item.id === id);
+				if (conv) {
+					const lang = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "zh";
+					const query = new URLSearchParams({
+						engine: conv.engine ?? "",
+						cwd: conv.cwd ?? "",
+						id,
+						format: "md",
+						lang,
+						download: "1",
+					});
+					// 同源下载：浏览器按服务端的 Content-Disposition 落盘。
+					const link = document.createElement("a");
+					link.href = `/api/conversation-export?${query.toString()}`;
+					link.rel = "noopener";
+					document.body.appendChild(link);
+					link.click();
+					link.remove();
+				}
+				return;
+			}
+			if (entry.id === "host:conv-export-md") {
+				const id = sessionMenuRef.current?.target.kind === "running" ? sessionMenuRef.current.target.id : "";
+				const conv = conversations.find((item) => item.id === id);
+				if (conv) {
+					void (async () => {
+						try {
+							const lang = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "zh";
+							const query = new URLSearchParams({
+								// universal 的摘要不带 engine：回落到当前会话的引擎，否则服务端会当缺参数拒掉。
+								engine: conv.engine ?? sessionEngine ?? "",
+								cwd: conv.cwd ?? "",
+								id,
+								format: "md",
+								lang,
+							});
+							// 导出是 text/markdown：`requestJson` 会走 `response.json()` 然后吞掉失败，必须自己取 text。
+							const response = await apiFetch(`/api/conversation-export?${query.toString()}`);
+							if (!response.ok) return;
+							await copyText(await response.text());
+						} catch {
+							// 导出失败不打断左栏：网络或剪贴板被环境禁止时用户可重试。
+						}
+					})();
+				}
+				return;
+			}
+			if (entry.id === "host:conv-handoff") {
+				const id = sessionMenuRef.current?.target.kind === "running" ? sessionMenuRef.current.target.id : "";
+				if (id && onHandoff) {
+					const anchor = { x: sessionMenuRef.current?.x ?? 0, y: sessionMenuRef.current?.y ?? 0 };
+					onHandoff(id, anchor);
+				}
+				return;
+			}
 			if (entry.id === "host:conv-quote") {
 				if (target.kind === "history" && target.id) {
 					composeToComposer({
@@ -290,7 +364,17 @@ export function useSessionMenu({
 				return;
 			}
 		},
-		[panelSend, showSessionMenu, conversations, sessions, setConfirmDel, setRenameDraft, setRenaming],
+		[
+			panelSend,
+			showSessionMenu,
+			conversations,
+			sessions,
+			setConfirmDel,
+			setRenameDraft,
+			setRenaming,
+			onHandoff,
+			sessionEngine,
+		],
 	);
 	hostActionRef.current = dispatchHostSessionEntry;
 

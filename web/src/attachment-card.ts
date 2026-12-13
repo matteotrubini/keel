@@ -1,4 +1,4 @@
-import type { AttachmentCardDetails } from "../../packages/keel/src/contracts/attachment-cards.js";
+import type { AttachmentCardDetails } from "../../server/core/runtime/contracts/attachment-cards.js";
 import type { MessageKey } from "./i18n/catalog";
 import type { Translate } from "./i18n";
 

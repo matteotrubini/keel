@@ -1,15 +1,15 @@
-import type { ClockPort, TransportPort } from "../../packages/keel/src/contracts/ports.js";
+import type { ClockPort, TransportPort } from "../../server/core/runtime/contracts/ports.js";
 import type {
 	UiBridgePort,
 	UiCliInstallResult,
 	UiCliProbe,
 	UiDialogSurface,
 	UiOverlaySurface,
-} from "../../packages/keel/src/contracts/ui-bridge.js";
-import { UiDialogTable } from "../../packages/keel/src/domains/ui-bridge/dialogs.js";
-import { createUiBridgeHandlers, type UiBridgeHandlers } from "../../packages/keel/src/domains/ui-bridge/handlers.js";
-import { UiOverlayTable } from "../../packages/keel/src/domains/ui-bridge/overlays.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+} from "../../server/core/runtime/contracts/ui-bridge.js";
+import { UiDialogTable } from "../../server/core/runtime/domains/ui-bridge/dialogs.js";
+import { createUiBridgeHandlers, type UiBridgeHandlers } from "../../server/core/runtime/domains/ui-bridge/handlers.js";
+import { UiOverlayTable } from "../../server/core/runtime/domains/ui-bridge/overlays.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
 export interface FakeClock extends ClockPort {
 	advance(ms: number): void;

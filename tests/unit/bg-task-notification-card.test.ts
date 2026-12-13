@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
-import { jobExitNotice } from "../../packages/keel/src/bg-job-notice.js";
+import { jobExitNotice } from "../../server/core/runtime/bg-job-notice.js";
 import { Message } from "../../web/src/components/Message.js";
 import { LanguageProvider } from "../../web/src/i18n.js";
 import type { UiMessage } from "../../web/src/types.js";

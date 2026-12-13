@@ -46,7 +46,7 @@ function legacyId(file: string): string {
 	return relative(root, file)
 		.split("\\")
 		.join("/")
-		.replace(/^packages\/keel\/src\//, "server/");
+		.replace(/^server\/core\/runtime\//, "server/");
 }
 
 /** `relative(...)` 之后紧跟 `startsWith("..")` 的写法，就是第二份「越界判定」。 */
@@ -73,8 +73,13 @@ function definitionWindow(source: string, declaration: string, limit = 6): strin
 describe("路径边界判定只有一个单源（server/path-boundary.ts）", () => {
 	it("path-boundary.ts 导出全部判定原语", () => {
 		const source = readFileSync(SINGLE_SOURCE, "utf8");
+		// 判定算法已搬进契约包（`server/core/contracts/path-boundary.ts`，P36），
+		// 宿主这层是"注入 process / realpathSync 的包装 + 转发"。两种形态都算导出：
+		// 定义（export function X）或转发（export { X } from ...）。
 		for (const name of ["realPathOrNearest", "isInsideRoots", "assertInsideRoots", "isInsideRootsLexical"]) {
-			expect(source, `path-boundary 缺 ${name}`).toContain(`export function ${name}`);
+			const defined = source.includes(`export function ${name}`);
+			const forwarded = new RegExp(`export \\{[^}]*\\b${name}\\b[^}]*\\}`).test(source);
+			expect(defined || forwarded, `path-boundary 缺 ${name}`).toBe(true);
 		}
 	});
 

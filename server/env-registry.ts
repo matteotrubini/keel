@@ -169,6 +169,8 @@ export const ENV_SPECS: readonly EnvSpec[] = [
 	{ name: "KEEL_ALLOW_MULTI_INSTANCE", scope: "public" },
 	{ name: "KEEL_ALLOW_ORIGINS", scope: "public" },
 	{ name: "KEEL_BASH_TIMEOUT_SEC", scope: "public" },
+	/** 桌面安装包随附的 bash（由壳设定，用户一般不需要手动配；候选顺序在 `server/windows-bash.ts`）。 */
+	{ name: "KEEL_BUNDLED_BASH", scope: "internal" },
 	{ name: "KEEL_DATA_DIR", scope: "public" },
 	{ name: "KEEL_ENGINE", scope: "public" },
 	{ name: "KEEL_EXEC_LOOKUP", scope: "public" },

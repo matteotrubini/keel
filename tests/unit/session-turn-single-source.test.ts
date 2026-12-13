@@ -51,7 +51,7 @@ describe("session-turns 是唯一喂轮出口（#958）", () => {
 		}
 		expect(
 			offenders,
-			`请改走 packages/keel/src/session-turns.ts 的 promptSession / steerSession / runTurn：\n${offenders.join("\n")}`,
+			`请改走 server/core/runtime/session-turns.ts 的 promptSession / steerSession / runTurn：\n${offenders.join("\n")}`,
 		).toEqual([]);
 	});
 

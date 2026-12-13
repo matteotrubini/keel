@@ -218,6 +218,36 @@ npm run verify:desktop-runtime   --manifest release/runtime/runtime-<p>-<a>.json
 
 发布前执行 `node --import tsx tests/device-p2p-test.mjs` 和相关设备权限/访问单测；从打出的 tarball 安装并检查五份助手及清单，验证包内而非工作区的连接助手。Go 交叉编译通过不等于 macOS/Linux 实机通过，发布说明必须区分。
 
+### 远程 SSH 载体验收（手工，需真主机）
+
+`keel` 的远程执行载体（`server/keel-engine/keel-ssh-backend.ts`）自动化只覆盖协议面与边界语义，发布前必须有一次真连接：
+
+```bash
+KEEL_SSH_URI="ssh://deploy@host:22/srv/app" KEEL_SSH_KEY=~/.ssh/id_ed25519 npm run verify:remote-ssh
+```
+
+- 凭据二选一：`KEEL_SSH_KEY`（私钥路径，支持 `~`）或 `KEEL_SSH_PASSWORD`（只用于一次性环境）；
+- 首次连接会打印主机指纹并要求信任（`trustHostKey`），**这一步本身就是人工确认**；
+- 检查项：`kind/cwd`、列目录、写读往返、`exec(pwd)`、`cwd` 越界拒绝、`../` 读拒绝、绝对路径写拒绝、清理；
+- 退出码：`0` 通过 / `1` 有失败项 / `2` 缺环境变量（跳过，不算失败）。脚本只写一个 `.keel-verify-*.txt` 临时文件并立刻删除。
+
+结果记入当次发布记录（哪台主机、哪个用户、什么时间）；换主机或换凭据方式要重跑。
+
+### 真实模型端到端（手工，需凭据）
+
+仓库里所有自动化都用 faux provider —— 验的是接线与契约，**不是真模型能不能干活**。发布前用真 transport 跑一轮最小任务：
+
+```bash
+KEEL_MODEL="<provider>/<model>" KEEL_AGENT_DIR=~/.pi/agent npm run verify:keel-live
+```
+
+- 凭据来自 `<agentDir>/auth.json`；未设 `KEEL_AGENT_DIR` 时默认 `~/.pi/agent`（宿主标准目录，引擎自身不猜）；
+- 四类检查：模型可列举 / 模型可解析、纯文本轮（回答 `pong` 且上报用量）、工具轮（`bash` 真的执行 `echo keel-live-ok`）、文件轮（`write` → `read` 往返）；
+- 每轮 180s 上限（超时即 abort，不会挂住终端）；工作区是临时目录，跑完删除；
+- 退出码：`0` 通过 / `1` 有失败项 / `2` 缺环境变量（跳过，不算失败）。
+
+结果记入当次发布记录（provider/model 与日期）。换 provider 或换模型要重跑。
+
 ## Hub 发布包升级验收
 
 发布前测试应安装 npm 将要交付的 `.tgz`，从已发布的 Hub 升级到该包，并使用真实的系统服务和浏览器。只在源码目录启动服务或单测中模拟 `/health`，不能证明打包内容、安装路径、npm 依赖和服务重启正确。

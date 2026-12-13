@@ -14,11 +14,11 @@ import { ClientStateStore } from "../../server/client-state.js";
  */
 const openTurnSession = vi.fn();
 
-vi.mock("../../packages/keel/src/adapters/sdk/index.js", () => ({
+vi.mock("../../server/core/runtime/adapters/sdk/index.js", () => ({
 	openTurnSession: (...args: unknown[]) => openTurnSession(...args),
 }));
 
-const { CoreEngine } = await import("../../packages/keel/src/app/core-engine.js");
+const { CoreEngine } = await import("../../server/core/runtime/app/core-engine.js");
 type Engine = InstanceType<typeof CoreEngine>;
 
 const waitTick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

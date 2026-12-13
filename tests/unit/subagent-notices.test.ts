@@ -6,7 +6,7 @@ import {
 	SUBAGENT_NOTICE_HEADER,
 	type SubagentNoticeItem,
 	type SubagentNotices,
-} from "../../packages/keel/src/subagent-notices.js";
+} from "../../server/core/runtime/subagent-notices.js";
 
 /**
  * 守卫三件事：提交点在后、限速只随投递前进（顺延必然收敛）、一个 run 至多一条通知。

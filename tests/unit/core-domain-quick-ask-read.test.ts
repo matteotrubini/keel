@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createQuickAskHandlersFor } from "../../packages/keel/src/app/quick-ask-handlers.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
+import { createQuickAskHandlersFor } from "../../server/core/runtime/app/quick-ask-handlers.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
 import type {
 	QuickAskConversationReadInput,
 	QuickAskConversationReadPort,
-} from "../../packages/keel/src/contracts/quick-ask.js";
-import { readQuickAskConversation } from "../../packages/keel/src/domains/quick-ask/index.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
+} from "../../server/core/runtime/contracts/quick-ask.js";
+import { readQuickAskConversation } from "../../server/core/runtime/domains/quick-ask/index.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
 
 function conversation(id: string, kind: "user" | "cli" = "user", sessionFile?: string): Conversation {
 	return new Conversation({ id, clientId: "cl-1", cwd: "/w", title: `对话 ${id}`, kind, createdAt: 1, sessionFile });

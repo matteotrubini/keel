@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { autoActivateLazyTool, planLazyTools, replayToolGate } from "../../packages/keel/src/domains/tools/index.js";
-import type { ClientSettings } from "../../packages/keel/src/settings-schema.js";
-import type { ActiveToolSet } from "../../packages/keel/src/tool-catalog.js";
+import { autoActivateLazyTool, planLazyTools, replayToolGate } from "../../server/core/runtime/domains/tools/index.js";
+import type { ClientSettings } from "../../server/core/runtime/settings-schema.js";
+import type { ActiveToolSet } from "../../server/core/runtime/tool-catalog.js";
 
 /**
  * 门控重放 + `load_tools` 判定（老实现 `applyToolGating()` / `loadLazyTools()` 的内核版）。

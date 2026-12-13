@@ -9,7 +9,7 @@ import {
 	createMemoryFiles,
 	createMemoryStore,
 	type ConversationRecord,
-} from "../../packages/conversation/src/index.js";
+} from "../../server/core/conversation/index.js";
 
 const ROOT = { claude: "/roots/claude", codex: "/roots/codex" };
 

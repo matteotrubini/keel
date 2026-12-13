@@ -1,10 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import type { ModelAdminPort, ModelMemoryPort } from "../../packages/keel/src/contracts/model-admin.js";
-import { createProviderHandlers, type ProviderHandlers } from "../../packages/keel/src/domains/providers/handlers.js";
-import { bindProjectKeyPins } from "../../packages/keel/src/domains/models/index.js";
-import type { DispatchSession } from "../../packages/keel/src/engine-service.js";
-import type { ServerLang } from "../../packages/keel/src/i18n.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import type { ModelAdminPort, ModelMemoryPort } from "../../server/core/runtime/contracts/model-admin.js";
+import { createProviderHandlers, type ProviderHandlers } from "../../server/core/runtime/domains/providers/handlers.js";
+import { bindProjectKeyPins } from "../../server/core/runtime/domains/models/index.js";
+import type { DispatchSession } from "../../server/core/runtime/engine-service.js";
+import type { ServerLang } from "../../server/core/runtime/i18n.js";
 import type { ServerMessage, UiModelConfigEntry, UiProviderConfig } from "../../server/protocol.js";
 
 type Call = [name: string, ...args: unknown[]];

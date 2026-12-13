@@ -1,1 +1,1 @@
-export type * from "../packages/keel/src/protocol.js";
+export type * from "./core/runtime/protocol.js";

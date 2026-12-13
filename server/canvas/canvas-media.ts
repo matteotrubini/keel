@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { writeAtomic } from "../atomic-file.js";
-import { isInsideRoots } from "../../packages/keel/src/path-boundary.js";
+import { isInsideRoots } from "../core/runtime/path-boundary.js";
 import type { CanvasMediaRef } from "../protocol.js";
 
 const MEDIA_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;

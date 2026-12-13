@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BackgroundPort } from "../../packages/keel/src/contracts/background.js";
-import type { PluginAgentTool, PluginToolSyncPort } from "../../packages/keel/src/contracts/plugin.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import type { BackgroundPort } from "../../server/core/runtime/contracts/background.js";
+import type { PluginAgentTool, PluginToolSyncPort } from "../../server/core/runtime/contracts/plugin.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
 
 /**
@@ -16,11 +16,11 @@ import { createFakeSettingsStore } from "../helpers/fake-settings-store.js";
  */
 const openTurnSession = vi.fn();
 
-vi.mock("../../packages/keel/src/adapters/sdk/index.js", () => ({
+vi.mock("../../server/core/runtime/adapters/sdk/index.js", () => ({
 	openTurnSession: (...args: unknown[]) => openTurnSession(...args),
 }));
 
-const { CoreEngine } = await import("../../packages/keel/src/app/core-engine.js");
+const { CoreEngine } = await import("../../server/core/runtime/app/core-engine.js");
 const { createCoreSlashCommands } = await import("../../server/core-commands-adapter.js");
 type Engine = InstanceType<typeof CoreEngine>;
 

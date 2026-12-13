@@ -7,7 +7,7 @@
  *
  * 方法面对齐 `BackgroundJobsPort`（旧 `JobRegistry` 形状），调用方不需要知道底下是共享的。
  */
-import type { BackgroundJobInfo } from "../../packages/keel/src/contracts/background.js";
+import type { BackgroundJobInfo } from "../core/runtime/contracts/background.js";
 import type { BgTaskSnapshot, BgTaskSpec } from "./types.js";
 import type { BgTaskRegistry } from "./registry.js";
 import type { BackgroundJobsPort, JobRegistrySpec } from "./port.js";
@@ -16,7 +16,7 @@ import type { BackgroundJobsPort, JobRegistrySpec } from "./port.js";
  * 注册表快照 → 内核契约的 `BackgroundJobInfo`（**唯一的**边界翻译）。
  *
  * 为什么只留这一层：视图/面板/`bg_task` 全都读 `BgTaskSnapshot` 或 `bgJobRow`，
- * 只有内核契约（`packages/keel/src/contracts/background.ts`，外部引擎与工具面共用）还用
+ * 只有内核契约（`server/core/runtime/contracts/background.ts`，外部引擎与工具面共用）还用
  * `state` / `label` / `since` / `logPath` 这套名字。字段名翻译放在这里一次做完，
  * **不翻译语义**：`status` 直接映射成两态（`running` vs 其余），终态原因照抄 `reason` 事实字段，
  * 不再出现「从 error 文案反推 timeout」那种会在改措辞后静默失效的推断。

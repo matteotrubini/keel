@@ -1,5 +1,5 @@
 /**
- * 快照「当前对话面」投影（`packages/keel/src/app/conversation-view.ts`）的语义单测。
+ * 快照「当前对话面」投影（`server/core/runtime/app/conversation-view.ts`）的语义单测。
  *
  * 三条覆盖规则都是踩过坑的：
  *   1. `isEphemeral` 只由聚合根给（宿主投影里没有这一项）；
@@ -8,9 +8,9 @@
  *      刚设上的看板会亮不到一帧就消失（表现为「工具调了但没效果」）。
  */
 import { describe, expect, it } from "vitest";
-import { projectConversationView } from "../../packages/keel/src/app/conversation-view.js";
-import type { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
-import type { SnapshotConversationView } from "../../packages/keel/src/contracts/snapshot-view.js";
+import { projectConversationView } from "../../server/core/runtime/app/conversation-view.js";
+import type { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
+import type { SnapshotConversationView } from "../../server/core/runtime/contracts/snapshot-view.js";
 
 function conv(over: { ephemeral?: boolean; botId?: string; botName?: string } = {}): Conversation {
 	return {

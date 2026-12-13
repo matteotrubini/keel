@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { BackgroundPort } from "../../packages/keel/src/contracts/background.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
+import type { BackgroundPort } from "../../server/core/runtime/contracts/background.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
 import {
 	createBackgroundHandlers,
 	type BackgroundHandlers,
-} from "../../packages/keel/src/domains/background/handlers.js";
+} from "../../server/core/runtime/domains/background/handlers.js";
 
 type Call = [name: string, ...args: unknown[]];
 

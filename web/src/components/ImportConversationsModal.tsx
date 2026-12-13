@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiAlertTriangle, FiCheck, FiRefreshCw } from "react-icons/fi";
-import { ENGINE_CATALOG } from "../../../packages/keel/src/engine-catalog";
+import { ENGINE_CATALOG } from "../../../server/core/runtime/engine-catalog";
 import { requestJson } from "../api-client";
 import { useT } from "../i18n";
 import { EngineGlyph } from "../features/sidebar/components/RowWidgets";
 import { Modal } from "./Modal";
 import "../import-conversations.css";
 
-type ImportEngineId = "claude" | "codex" | "agy" | "opencode" | "dsh";
+// 单源：可导入引擎清单住在服务端（`server/conversation-import/types.ts`），UI 不再各抄一份。
+import { IMPORT_ENGINES, type ImportEngineId } from "../../../server/conversation-import/types.js";
 
-const IMPORT_ENGINE_IDS: ImportEngineId[] = ["claude", "codex", "agy", "opencode", "dsh"];
+const IMPORT_ENGINE_IDS: readonly ImportEngineId[] = IMPORT_ENGINES;
 
 type ImportStatus = "new" | "behind" | "same";
 
@@ -100,8 +101,10 @@ export function ImportConversationsModal({
 	const [scanWarning, setScanWarning] = useState("");
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [importing, setImporting] = useState(false);
-	const [result, setResult] = useState<{ imported: number; failed: number } | null>(null);
+	const [result, setResult] = useState<{ added: number; overwritten: number; failed: number } | null>(null);
 	const [actionError, setActionError] = useState("");
+	const [pasteText, setPasteText] = useState("");
+	const [pasting, setPasting] = useState(false);
 	const requestSeq = useRef(0);
 
 	const engineLabel = useCallback((id: ImportEngineId): string => {
@@ -210,10 +213,15 @@ export function ImportConversationsModal({
 				signal: AbortSignal.timeout(180_000),
 				errorFor: (failure) => new Error(failure.serverError || failure.error || failure.code),
 			});
-			const imported = data.applied?.filter((item) => item.status !== "same") ?? [];
-			setResult({ imported: imported.length, failed: data.failed?.length ?? 0 });
-			const targetCwd = imported[0]?.cwd ?? cwd;
-			if (imported.length > 0) onImported(targetCwd);
+			const applied = data.applied?.filter((item) => item.status !== "same") ?? [];
+			// behind = 引擎侧更新更晚，这次是**覆盖**；new = 新增。两者分开报，用户才知道动了什么。
+			setResult({
+				added: applied.filter((item) => item.status === "new").length,
+				overwritten: applied.filter((item) => item.status === "behind").length,
+				failed: data.failed?.length ?? 0,
+			});
+			const targetCwd = applied[0]?.cwd ?? cwd;
+			if (applied.length > 0) onImported(targetCwd);
 			setSelected(new Set());
 			await scan();
 		} catch (error) {
@@ -224,6 +232,34 @@ export function ImportConversationsModal({
 			setImporting(false);
 		}
 	}, [cwd, engine, importing, onImported, scan, selected, t]);
+
+	const runNeutralImport = useCallback(async () => {
+		if (!pasteText.trim() || pasting) return;
+		setPasting(true);
+		setActionError("");
+		setResult(null);
+		try {
+			const data = await requestJson<{ id: string; title: string; messages: number }>(
+				"/api/conversation-import/neutral",
+				{
+					method: "POST",
+					body: { engine: engine ?? "keel", cwd, text: pasteText },
+					signal: AbortSignal.timeout(60_000),
+					errorFor: (failure) => new Error(failure.serverError || failure.error || failure.code),
+				},
+			);
+			setResult({ added: 1, overwritten: 0, failed: 0 });
+			setPasteText("");
+			onImported(cwd);
+			void data;
+		} catch (error) {
+			setActionError(
+				t("conversationImport.importFailed", { error: error instanceof Error ? error.message : String(error) }),
+			);
+		} finally {
+			setPasting(false);
+		}
+	}, [cwd, engine, onImported, pasteText, pasting, t]);
 
 	const statusLabel = (status: ImportStatus): string =>
 		status === "behind"
@@ -368,6 +404,48 @@ export function ImportConversationsModal({
 					)}
 				</div>
 
+				<div className="import-conv-neutral">
+					<label className="import-conv-ghost import-conv-file">
+						{t("conversationImport.pickFile")}
+						<input
+							type="file"
+							accept=".md,.markdown,.jsonl,.json,text/markdown,text/plain"
+							style={{ display: "none" }}
+							onChange={(event) => {
+								const file = event.target.files?.[0];
+								event.target.value = "";
+								if (!file) return;
+								void file
+									.text()
+									.then((text) => setPasteText(text))
+									.catch((error: unknown) => {
+										setActionError(
+											t("conversationImport.importFailed", {
+												error: error instanceof Error ? error.message : String(error),
+											}),
+										);
+									});
+							}}
+						/>
+					</label>
+					<textarea
+						className="import-conv-neutral-text"
+						placeholder={t("conversationImport.pastePlaceholder")}
+						value={pasteText}
+						onChange={(event) => setPasteText(event.target.value)}
+						rows={3}
+						spellCheck={false}
+					/>
+					<button
+						type="button"
+						className="import-conv-ghost"
+						onClick={() => void runNeutralImport()}
+						disabled={pasting || !pasteText.trim()}
+					>
+						{pasting ? t("conversationImport.pasting") : t("conversationImport.pasteImport")}
+					</button>
+				</div>
+
 				{(actionError || result) && (
 					<div className="import-conv-feedback">
 						{actionError ? (
@@ -377,9 +455,12 @@ export function ImportConversationsModal({
 						) : null}
 						{result ? (
 							<span>
-								{t("conversationImport.imported", { count: result.imported })}
+								{t("conversationImport.imported", { count: result.added })}
+								{result.overwritten > 0
+									? ` · ${t("conversationImport.overwritten", { count: result.overwritten })}`
+									: ""}
 								{result.failed > 0 ? ` · ${t("conversationImport.failedCount", { count: result.failed })}` : ""}
-								{result.imported > 0 ? ` · ${t("conversationImport.refreshHint")}` : ""}
+								{result.added + result.overwritten > 0 ? ` · ${t("conversationImport.refreshHint")}` : ""}
 							</span>
 						) : null}
 					</div>

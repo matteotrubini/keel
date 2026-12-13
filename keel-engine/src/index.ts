@@ -1,3 +1,9 @@
+export {
+	createDelegateModeGate,
+	type DelegateModeGate,
+	type DelegateModeGateOptions,
+} from "./plugins/delegate-mode.js";
+export { createModeGate, type ModeGate, type ModeGateOptions, type ModeGateDenialInput } from "./plugins/mode-gate.js";
 export { PluginHost } from "./kernel/host.js";
 export { resolveProfile, type ResolvedProfile } from "./kernel/profile.js";
 export type {
@@ -39,6 +45,8 @@ export type {
 
 export {
 	MissingToolError,
+	isReadOnlyTool,
+	type ToolCapability,
 	ToolRegistry,
 	createToolRegistryPlugin,
 	textResult,
@@ -58,16 +66,34 @@ export {
 	type PromptSlot,
 } from "./runtime/prompt-composer.js";
 export {
-	discoverPromptContextFiles,
-	discoverSkillSummaries,
 	formatContextFilesSection,
 	formatSkillsSection,
 	type ContextFileEntry,
 	type DiscoveredPromptContext,
+	type PromptContextSource,
 	type SkillSummaryEntry,
 } from "./runtime/context-files.js";
+export { discoverPromptContextFiles, discoverSkillSummaries, fsPromptContextSource } from "./sources/context-fs.js";
+export {
+	BACKEND_SERVICE_KEYS,
+	MissingBackendError,
+	MissingServiceError,
+	missingServiceError,
+	SandboxExecRefusedError,
+	type MissingServiceDetail,
+} from "./kernel/errors.js";
+export {
+	KEEL_PORTS,
+	INTERNAL_SERVICES,
+	claimedServiceKeys,
+	type KeelPortId,
+	type PortChannel,
+	type PortDescriptor,
+} from "./ports.js";
 export { runTurnLoop, type TurnEvent, type TurnLoopOptions, type TurnLoopResult } from "./runtime/turn-loop.js";
 export { SessionMeter, type SessionUsageSnapshot, type TurnUsageSummary } from "./runtime/meter.js";
+export { COMPACTION_SUMMARY_PREFIX, projectMessages } from "./runtime/replay.js";
+export { systemClock, systemIds, sequentialIds, tickingClock, type Clock, type IdFactory } from "./runtime/clock.js";
 export {
 	AgentSession,
 	SessionRetiredError,
@@ -77,6 +103,13 @@ export {
 	type SubmitMode,
 } from "./runtime/session.js";
 export {
+	DELIVERY_KINDS,
+	DELIVERY_PHASES,
+	deliveryMode,
+	type DeliveryKind,
+	type DeliveryVerdict,
+} from "./runtime/delivery-gate.js";
+export {
 	TRANSCRIPT_SCHEMA_VERSION,
 	Transcript,
 	TranscriptHeldError,
@@ -85,6 +118,7 @@ export {
 	type TranscriptCompactionEntry,
 	type TranscriptCustomEntry,
 	type TranscriptEntry,
+	type TranscriptStore,
 	type TranscriptHeader,
 	type TranscriptLease,
 	type TranscriptMessageEntry,
@@ -98,17 +132,37 @@ export {
 	type DefaultCompactorOptions,
 } from "./runtime/compactor.js";
 
-export { LocalExecutionBackend, createLocalBackendPlugin } from "./backends/local.js";
-export type { DirEntry, ExecOptions, ExecResult, ExecutionBackend } from "./backends/types.js";
+export {
+	LocalExecutionBackend,
+	PathOutsideRootsError,
+	createLocalBackendPlugin,
+	decodeExecOutput,
+} from "./backends/local.js";
+export type {
+	DirEntry,
+	ExecOptions,
+	ExecResult,
+	ExecutionBackend,
+	PathGuard,
+	ShellResolver,
+	ShellSpec,
+} from "./backends/types.js";
 
 export { createFsToolsPlugin } from "./plugins/fs-tools.js";
-export {
-	createHostToolSource,
-	type HostToolEntry,
-	type HostToolSource,
-} from "./plugins/host-tools.js";
+export { createHostToolSource, type HostToolEntry, type HostToolSource } from "./plugins/host-tools.js";
 export { createShellToolPlugin } from "./plugins/shell-tool.js";
-export { createApprovalPlugin, type ApprovalDecision, type ApprovalPluginOptions } from "./plugins/approval.js";
+export {
+	createPlanModeGate,
+	type PlanModeDenialInput,
+	type PlanModeGate,
+	type PlanModeGateOptions,
+} from "./plugins/plan-mode.js";
+export {
+	createApprovalPlugin,
+	type ApprovalDecision,
+	type ApprovalPluginOptions,
+	type ApprovalPreDecision,
+} from "./plugins/approval.js";
 export { createToolSearchPlugin, type ToolSearchPluginOptions } from "./plugins/tool-search.js";
 export {
 	createAskUserPlugin,
@@ -130,6 +184,7 @@ export {
 } from "./plugins/subagent.js";
 
 import type { PluginDef } from "./kernel/types.js";
+import type { PathGuard, ShellResolver } from "./backends/types.js";
 import { createPiAiTransportPlugin, type PiAiTransportOptions } from "./transport/pi-ai-transport.js";
 import { createToolRegistryPlugin } from "./runtime/tool-registry.js";
 import { createPromptComposerPlugin } from "./runtime/prompt-composer.js";
@@ -140,6 +195,10 @@ import { createShellToolPlugin } from "./plugins/shell-tool.js";
 
 export interface DefaultKeelProfileOptions {
 	readonly cwd: string;
+	/** 路径边界策略（必填）：宿主传 `isInsideRoots` 单源判定；测试 / CLI 传显式策略。 */
+	readonly pathGuard: PathGuard;
+	/** 整行命令 → 启动目标（宿主注入真 bash；不给则平台默认，Windows 上是 cmd.exe）。 */
+	readonly shell?: ShellResolver;
 	readonly baseSoul?: string;
 	readonly transport?: PiAiTransportOptions;
 	readonly compactor?: DefaultCompactorOptions;
@@ -154,7 +213,10 @@ export function createDefaultKeelPlugins(options: DefaultKeelProfileOptions): re
 		createToolRegistryPlugin(),
 		createPromptComposerPlugin(options.baseSoul),
 		createCompactorPlugin(options.compactor),
-		createLocalBackendPlugin(options.cwd),
+		createLocalBackendPlugin(options.cwd, {
+			pathGuard: options.pathGuard,
+			...(options.shell ? { shell: options.shell } : {}),
+		}),
 		createFsToolsPlugin(),
 		createShellToolPlugin(),
 	];

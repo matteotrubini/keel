@@ -1,5 +1,5 @@
-import type { CoreEngineExtrasSinks } from "../packages/keel/src/app/core-engine.js";
-import type { EnginePermissionModePort } from "../packages/keel/src/contracts/engine-extras.js";
+import type { CoreEngineExtrasSinks } from "./core/runtime/app/core-engine.js";
+import type { EnginePermissionModePort } from "./core/runtime/contracts/engine-extras.js";
 
 /**
  * 宿主侧「引擎专属面」适配器：**结构直通，不重写一行逻辑**。

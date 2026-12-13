@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/conversation-communication.js";
+export * from "./core/runtime/conversation-communication.js";

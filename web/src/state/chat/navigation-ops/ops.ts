@@ -14,7 +14,7 @@
  * 这一版先收**决策权**，不换表现层——行为与观感逐字一致，可独立回滚。
  */
 import type { Dispatch } from "react";
-import { Scope, type DisposeReason } from "../../../../../packages/keel/src/scope.js";
+import { Scope, type DisposeReason } from "../../../../../server/core/runtime/scope.js";
 import type { ServerMessage } from "../../../types";
 import type { Action } from "../types";
 import { NAV_CATALOG, terminalPhaseOf, type NavKind, type NavSpec } from "./catalog";

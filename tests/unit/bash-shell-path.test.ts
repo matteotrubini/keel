@@ -11,8 +11,8 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { createGuardedBuiltinTools } from "../../packages/keel/src/adapters/tools/guarded.js";
-import { resolveShellPath } from "../../packages/keel/src/adapters/tools/bash-shell.js";
+import { createGuardedBuiltinTools } from "../../server/core/runtime/adapters/tools/guarded.js";
+import { resolveShellPath } from "../../server/core/runtime/adapters/tools/bash-shell.js";
 
 const dirs: string[] = [];
 

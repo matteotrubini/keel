@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DeviceDeliveryRequest, DeviceReviewRequest } from "../protocol.js";
 import { resolve } from "node:path";
-import { realPathOrNearest } from "../../packages/keel/src/path-boundary.js";
+import { realPathOrNearest } from "../core/runtime/path-boundary.js";
 import type { DeviceCollabContext, DeviceCollabExecutionContext, DeviceCollabService } from "./collab-tool.js";
 import type { createDeviceFileSync } from "./file-sync.js";
 import { transferSummary } from "./transfers.js";

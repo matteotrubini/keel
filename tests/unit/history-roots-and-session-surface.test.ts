@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HistoryRoots } from "../../packages/keel/src/app/history-roots.js";
-import { createSessionEntityHandlers } from "../../packages/keel/src/domains/sessions/entity.js";
-import { createSessionSurface } from "../../packages/keel/src/app/session-surface.js";
-import { Conversation, ConversationRegistry } from "../../packages/keel/src/kernel/conversation/index.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { HistoryRoots } from "../../server/core/runtime/app/history-roots.js";
+import { createSessionEntityHandlers } from "../../server/core/runtime/domains/sessions/entity.js";
+import { createSessionSurface } from "../../server/core/runtime/app/session-surface.js";
+import { Conversation, ConversationRegistry } from "../../server/core/runtime/kernel/conversation/index.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
 describe("HistoryRoots · 按项目隔离 learnedRoot", () => {
 	it("打开项目 A 的会话文件后切到项目 B，不会把项目 A 的会话目录串给项目 B", () => {
@@ -144,7 +144,7 @@ describe("SessionSurface · 行归属与重绑顺序", () => {
 		expect(frame.conversations[0]?.rowKind).toBe("history");
 	});
 
-	it("打开的既有转录不带修改时间（打开不是编辑），跑过一轮才带最后活动时间", () => {
+	it("打开的既有转录不带修改时间（打开不是编辑），跑过一轮才带用户开轮的时间", () => {
 		const registry = new ConversationRegistry<Conversation>();
 		const conv = new Conversation({
 			id: "c-opened",
@@ -190,7 +190,9 @@ describe("SessionSurface · 行归属与重绑顺序", () => {
 		conv.beginTurn(10_000);
 		conv.endTurn(12_000);
 		surface.conversations().push();
-		expect(frame().conversations[0]?.modified).toBe(12_000);
+		// 跑过一轮后带的是**用户开轮的时刻**：回合收尾是引擎把话说完了，不是用户编辑，
+		// 否则多个对话同时跑时每个回合结束都会把那一行顶到左栏最上面。
+		expect(frame().conversations[0]?.modified).toBe(10_000);
 	});
 
 	it("switchSession 跨项目重绑时，先更新 workspace 与 noteSessionFile，再 flush/pushSessions", async () => {

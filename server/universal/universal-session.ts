@@ -8,8 +8,8 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveDefaultDataDir } from "../../shared/data-dir.js";
-import { isDefaultConversationTitle } from "../../packages/keel/src/conversation-rows.js";
-import { applySubagentModelPolicy } from "../../packages/keel/src/subagent-model-policy.js";
+import { isDefaultConversationTitle } from "../core/runtime/conversation-rows.js";
+import { applySubagentModelPolicy } from "../core/runtime/subagent-model-policy.js";
 import type { DispatchSession, TerminalManagerLike } from "../engine-service.js";
 import { buildSnapshotProduct, SnapshotSinkSet } from "../snapshot-sinks.js";
 import type { SnapshotProduct } from "../snapshot-channel.js";
@@ -41,9 +41,9 @@ import type {
 	AgentEngineCapabilities,
 	QueuedPromptAttachment,
 } from "../protocol.js";
-import type { ComposerDraftValue } from "../../packages/keel/src/composer-drafts.js";
-import { normalizeDraftAttachments } from "../../packages/keel/src/composer-drafts.js";
-import { PlanStore } from "../../packages/keel/src/domains/goals/plan-store.js";
+import type { ComposerDraftValue } from "../core/runtime/composer-drafts.js";
+import { normalizeDraftAttachments } from "../core/runtime/composer-drafts.js";
+import { PlanStore } from "../core/runtime/domains/goals/plan-store.js";
 import { FilesService } from "../files-service.js";
 import { uploadLimitBytes } from "../payload-limits.js";
 import { TerminalManager, makePersistentTerminalTools } from "../terminals.js";
@@ -126,18 +126,18 @@ import { assertEngineWorkspaceSupported } from "../sandbox-engines.js";
 import { getWorktreeContext, removeWorktree } from "../worktree-service.js";
 import { MarkerService } from "../marker-service.js";
 import { stripMarkers } from "../markers/index.js";
-import type { PageCallRequest, PageCallResult } from "../../packages/keel/src/browser-page-tool.js";
-import type { PhoneCallRequest, PhoneCallResult } from "../../packages/keel/src/contracts/phone.js";
-import { normalizePhoneBridgeTimeoutMs } from "../../packages/keel/src/domains/ui-bridge/timeout.js";
+import type { PageCallRequest, PageCallResult } from "../core/runtime/browser-page-tool.js";
+import type { PhoneCallRequest, PhoneCallResult } from "../core/runtime/contracts/phone.js";
+import { normalizePhoneBridgeTimeoutMs } from "../core/runtime/domains/ui-bridge/timeout.js";
 import { bridgeToolContext, buildKeelHostTools } from "../tool-bridge-host.js";
 import { getSharedMemoryService } from "../memory/index.js";
-import type { AskUserPort } from "../../packages/keel/src/adapters/tools/ask-question.js";
+import type { AskUserPort } from "../core/runtime/adapters/tools/ask-question.js";
 import {
 	InteractionInbox,
 	createAskUserWaiter,
 	type AskUserWaiter,
-} from "../../packages/keel/src/domains/interactions/index.js";
-import type { QuestionResult } from "../../packages/keel/src/pending-question.js";
+} from "../core/runtime/domains/interactions/index.js";
+import type { QuestionResult } from "../core/runtime/pending-question.js";
 import {
 	collectToolBridgeCandidates,
 	selectToolBridgeCandidates,
@@ -155,6 +155,7 @@ import { parseSubagentSlash } from "./subagent-slash.js";
 import { discoverDiskSkills, readSkillInstruction, type DiscoveredSkill } from "../skill-discovery.js";
 import type { SkillCatalogEntry } from "../skill-tool.js";
 import { historyRowsPage, SentHistoryRows, type HistoryRowSource, type HistoryRowsPage } from "./history-rows.js";
+import { lastUserMessageAt } from "../core/runtime/domains/history/edited-at.js";
 import type { SchedulerStore } from "../scheduler-tasks.js";
 import type { ClaimStore } from "../claim-store.js";
 import { claimBriefingText, refreshClaimsForTurn, type ParallelPeerView } from "../claim-files-tool.js";
@@ -171,9 +172,9 @@ import type {
 	PluginConversationSnapshot,
 	PluginRunEvent,
 } from "../plugins.js";
-import { PluginTurnTimer } from "../../packages/keel/src/plugin-run-timing.js";
+import { PluginTurnTimer } from "../core/runtime/plugin-run-timing.js";
 import { generateScmCommitMessageWithInference } from "../scm-commitmsg.js";
-import { toWireModel } from "../../packages/keel/src/domains/models/catalog.js";
+import { toWireModel } from "../core/runtime/domains/models/catalog.js";
 import { commitSettingsPatch, type SettingsCommitInput } from "../settings-commit.js";
 import { getAppVersion } from "../pkg-info.js";
 import { createUpdateChecker, type UpdateChecker } from "../update-service.js";
@@ -196,8 +197,12 @@ import {
 } from "../subagents.js";
 import type { SettleWakeReason } from "../subagent-settle.js";
 import { createSubagentNotices, shouldAutoNotify, type SubagentNotices } from "../subagent-notices.js";
-import { contextUsagePercent, type ContextWindowSource } from "../../packages/keel/src/context-usage-percent.js";
-import { THINKING_LEVELS, clampThinkingLevelToSupported } from "../../packages/keel/src/thinking-levels.js";
+import { contextUsagePercent, type ContextWindowSource } from "../core/runtime/context-usage-percent.js";
+import { THINKING_LEVELS, clampThinkingLevelToSupported } from "../core/runtime/thinking-levels.js";
+import { delegateNoticeText } from "../core/runtime/delegate-mode.js";
+import { delegateCompletionNotice, dispatchToDelegate } from "./delegate-dispatch.js";
+import { buildHandoffBrief, messageText, renderHandoffPrompt } from "./handoff.js";
+import { planModeNoticeText } from "../core/runtime/plan-mode.js";
 import {
 	recordSubagentHandoff,
 	formatSubagentHandoffMessage,
@@ -975,6 +980,9 @@ export class UniversalSession implements DispatchSession {
 		const cwd = conv.cwd ?? this.cwd;
 		const driver = this.freshDriver(cwd) ?? this.driver;
 		this.configureDriver(driver);
+		// 换 / 新建驱动时把每对话一份的模式状态补上：驱动是按对话造的，不补就是“切回来就忘了”。
+		driver.setPlanMode?.(conv.planMode === true);
+		driver.setDelegateMode?.(conv.delegateMode === true);
 		this.conversationDrivers.set(conv.id, driver);
 		return driver;
 	}
@@ -1226,6 +1234,9 @@ export class UniversalSession implements DispatchSession {
 			workspaceRoots: this.stateStore?.getWorkspaceRoots(this.clientId, this.cwd) ?? [],
 			actionSuggestions: this.markerSvc.getActionSuggestions(conv.id) ?? null,
 			plan: this.planStore.getPlan(conv.id, conv.id),
+			planMode: conv.planMode === true,
+			delegateMode: conv.delegateMode === true,
+			delegateConvId: conv.delegateConvId ?? null,
 			pendingQuestion: pendingQuestion
 				? { ...pendingQuestion, conversationId: conv.id, conversationTitle: conv.title }
 				: null,
@@ -1407,6 +1418,8 @@ export class UniversalSession implements DispatchSession {
 			);
 			return;
 		}
+		// 审查者模式：用户请求转给常驻执行对话，本对话不跑模型（与 pi 侧同序：计划模式优先）。
+		if (this.maybeDispatchToDelegate(targetConv, text)) return;
 		assertEngineWorkspaceSupported(this.sandboxes, targetCwd, this.engine);
 		if (this.switchingProject || this.disposed || this.conversationAborts.has(targetConv.id)) return;
 		const activeTurn = this.activeTurns.get(targetConv.id);
@@ -1870,13 +1883,13 @@ export class UniversalSession implements DispatchSession {
 				const mcpUrl = this.internalMcpUrl?.();
 				const bridgeConfig = resolveToolBridgeConfig(this.stateStore?.getSettingsSnapshot(this.clientId), this.engine);
 				// 宿主工具进引擎只有一条判据（能不能进程内收），两条运输方式，同一份 `buildInternalMcpTools()`：
-				// 进程内 ToolSource 优先（原生引擎直接装进自己的工具表），否则才走内部 MCP 端点。
-				if (driver.setInternalTools) {
+				// 进程内 ToolSource 优先，否则才走内部 MCP 端点。`capabilities` 未声明（旧驱动 / 测试 mock）= 没有进程内通道。
+				if (driver.capabilities?.inProcessTools) {
 					if (bridgeConfig.enabled) {
-						driver.setInternalTools(this.buildInternalMcpTools(conv.id));
+						driver.setInternalTools?.(this.buildInternalMcpTools(conv.id));
 						releaseInternalTools = () => driver.setInternalTools?.(null);
 					} else {
-						driver.setInternalTools(null);
+						driver.setInternalTools?.(null);
 					}
 				} else if (bridgeConfig.enabled && mcpUrl && driver.capabilities.mcpTransport === "http") {
 					internalMcpToken = internalMcpRegistry.register({
@@ -2653,6 +2666,150 @@ export class UniversalSession implements DispatchSession {
 		});
 	}
 
+	async setPlanMode(enabled: boolean, conversationId?: string): Promise<void> {
+		const conv = this.conversations.get(conversationId ?? this.activeConvId);
+		if (!conv || conv.planMode === enabled) return;
+		conv.planMode = enabled;
+		conv.updatedAt = Date.now();
+		this.conversationDriver(conv).setPlanMode?.(enabled);
+		const notice = planModeNoticeText(enabled);
+		this.emitNotice("info", notice.text, notice.textEn);
+		if (!conv.isEphemeral) void this.store.saveConversation(conv.cwd ?? this.cwd, conv).catch(() => undefined);
+		this.flushSnapshot();
+	}
+
+	/** 派活路由本体在 `server/universal/delegate-dispatch.ts`（分支可直测）；这里只接宿主能力。 */
+	private maybeDispatchToDelegate(conv: UniversalConversation, text: string): boolean {
+		if (conv.delegateMode !== true) return false;
+		return dispatchToDelegate(
+			{
+				getConversation: (id) =>
+					this.conversations.get(id) ?? this.store.loadConversation(conv.cwd ?? this.cwd, id) ?? undefined,
+				createExecutor: (parent, title) => {
+					const exec = this.createEmptyConversation(title, false);
+					exec.cwd = parent.cwd ?? this.cwd;
+					this.conversations.set(exec.id, exec);
+					void this.store.saveConversation(exec.cwd, exec).catch(() => undefined);
+					this.emitConversations();
+					return exec;
+				},
+				setDelegateConvId: (parentId, execId) => {
+					const parent = this.conversations.get(parentId);
+					if (!parent) return;
+					parent.delegateConvId = execId ?? undefined;
+					void this.store.saveConversation(parent.cwd ?? this.cwd, parent).catch(() => undefined);
+				},
+				sendTo: (executor, trimmed) => {
+					void this.prompt(trimmed, undefined, false, executor)
+						.then(() => {
+							const notice = delegateCompletionNotice(executor);
+							if (notice) this.emitNotice("info", notice.text, notice.textEn);
+							this.flushSnapshot();
+						})
+						.catch(() => undefined);
+				},
+				notice: (level, text, textEn) => this.emitNotice(level, text, textEn),
+				lang: () => this.lang,
+				flush: () => this.flushSnapshot(),
+			},
+			conv,
+			text,
+		);
+	}
+
+	/**
+	 * 跨引擎交接：把当前对话的**任务状态**（不是逐条历史）交给另一个引擎，新建一条目标对话。
+	 * 源对话保持不动；目标对话带 `handoffFrom`，首轮上下文由 `pendingContextRebuild` 注入简报。
+	 *
+	 * `detailed = true` 时先让模型生成摘要（一次额外调用）；没有摘要器就**失败**，不静默降级。
+	 */
+	async handoffConversation(
+		conversationId: string,
+		targetEngine: string,
+		options: { readonly detailed?: boolean } = {},
+	): Promise<string | null> {
+		const source = this.conversations.get(conversationId) ?? this.store.loadConversation(this.cwd, conversationId);
+		if (!source) return null;
+		if (source.engine === targetEngine) {
+			this.emitNotice("warning", "目标引擎与当前对话相同，无需交接", "Target engine is the same; nothing to hand off");
+			return null;
+		}
+
+		let summary: string | undefined;
+		if (options.detailed) {
+			// 「先生成简报」= 先让源引擎压缩当前对话（一次真实的模型调用），再把压缩摘要带进简报。
+			// 不支持手动压缩的引擎明确失败，不假装生成了摘要。
+			const canCompact = Boolean(this.conversationDriver(source).handlesNativeSlashCommand?.("compact"));
+			if (!canCompact) {
+				this.emitNotice(
+					"error",
+					`${this.driver.name} 引擎不支持手动压缩，无法「先生成简报」；请改用直接交接`,
+					`${this.driver.name} does not support manual compaction, so a briefing cannot be generated; use direct handoff`,
+				);
+				return null;
+			}
+			try {
+				await this.prompt("/compact", undefined, false, source);
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				this.emitNotice("error", `生成交接简报失败：${message}`, `Handoff briefing failed: ${message}`);
+				return null;
+			}
+			const card = [...source.messages].reverse().find((message) => message.role === "compactionSummary");
+			summary = card ? messageText(card) : undefined;
+		}
+		const plan = this.planStore.getPlan(source.id, source.id);
+		const brief = buildHandoffBrief({
+			conversation: {
+				id: source.id,
+				title: source.title,
+				engine: source.engine ?? this.engine,
+				messages: source.messages,
+			},
+			...(plan?.steps ? { planSteps: plan.steps.map((step) => ({ text: step.content, status: step.status })) } : {}),
+			...(summary ? { summary } : {}),
+		});
+
+		const target = this.createEmptyConversation(source.title, false);
+		const at = Date.now();
+		target.cwd = source.cwd ?? this.cwd;
+		target.engine = targetEngine;
+		target.handoffFrom = { conversationId: source.id, engine: source.engine ?? this.engine, at };
+		// 简报作为一条卡片消息落库：用户看得见带了什么，首轮上下文由重建机制注入同一条文本。
+		target.messages = [
+			{
+				id: `handoff-${at}`,
+				role: "user",
+				content: [{ type: "text", text: renderHandoffPrompt(brief, this.lang === "zh" ? "zh" : "en") }],
+				timestamp: at,
+				customType: "handoff",
+			},
+		];
+		target.pendingContextRebuild = true;
+		this.conversations.set(target.id, target);
+		this.activeConvId = target.id;
+		if (!target.isEphemeral) await this.store.saveConversation(target.cwd, target);
+		this.emitConversations();
+		this.flushSnapshot();
+		this.emitNotice(
+			"info",
+			`已交接给 ${targetEngine}（只带简报与最近几轮，原对话保留）`,
+			`Handed off to ${targetEngine} (brief + recent turns only; source kept)`,
+		);
+		return target.id;
+	}
+	async setDelegateMode(enabled: boolean, conversationId?: string): Promise<void> {
+		const conv = this.conversations.get(conversationId ?? this.activeConvId);
+		if (!conv || conv.delegateMode === enabled) return;
+		conv.delegateMode = enabled;
+		conv.updatedAt = Date.now();
+		this.conversationDriver(conv).setDelegateMode?.(enabled);
+		const notice = delegateNoticeText(enabled);
+		this.emitNotice("info", notice.text, notice.textEn);
+		if (!conv.isEphemeral) void this.store.saveConversation(conv.cwd ?? this.cwd, conv).catch(() => undefined);
+		this.flushSnapshot();
+	}
+
 	async renameConversation(id: string, name: string): Promise<void> {
 		const trimmed = (name ?? "").trim();
 		if (!trimmed) return;
@@ -3082,6 +3239,7 @@ export class UniversalSession implements DispatchSession {
 		const questionsByConversation = new Map(
 			this.askWaiter.list().map((question) => [question.conversationId, question]),
 		);
+		const editedAtById = new Map(listed.map((c) => [c.id, lastUserMessageAt(c.messages)]));
 		const convs: ConversationSummary[] = listed.map((c) => ({
 			id: c.id,
 			title: c.title,
@@ -3091,6 +3249,9 @@ export class UniversalSession implements DispatchSession {
 			isSubagent: Boolean(c.isSubagent),
 			pinned: Boolean(c.pinned),
 			sessionId: c.id,
+			...(c.handoffFrom
+				? { handoffFrom: { conversationId: c.handoffFrom.conversationId, engine: c.handoffFrom.engine } }
+				: {}),
 			...(questionsByConversation.has(c.id)
 				? {
 						hasQuestion: true,
@@ -3099,6 +3260,7 @@ export class UniversalSession implements DispatchSession {
 					}
 				: {}),
 			modified: c.updatedAt,
+			...(editedAtById.get(c.id) ? { editedAt: editedAtById.get(c.id) } : {}),
 			rowKind: conversationRowKind({
 				isStreaming: Boolean(this.activeTurns.has(c.id) || c.subagentStreaming),
 				isSubagent: c.isSubagent,
@@ -3182,10 +3344,13 @@ export class UniversalSession implements DispatchSession {
 					firstText && "text" in firstText && typeof (firstText as UiTextBlock).text === "string"
 						? (firstText as UiTextBlock).text
 						: c.title;
+				// `updatedAt` 是「最近活动」：引擎在流式输出里会一直推它，不能当排序键。
+				const editedAt = lastUserMessageAt(c.messages);
 				return {
 					id: c.id,
 					title: c.title,
 					updatedAt: c.updatedAt,
+					...(editedAt ? { editedAt } : {}),
 					pinned: c.pinned,
 					firstMessage: firstMsg,
 					messageCount: c.messages.length,

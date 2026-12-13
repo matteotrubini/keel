@@ -12,10 +12,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isThinkingLevel, THINKING_LEVELS } from "../../packages/keel/src/thinking-levels.js";
+import { isThinkingLevel, THINKING_LEVELS } from "../../server/core/runtime/thinking-levels.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const SINGLE_SOURCE = "packages/keel/src/thinking-levels.ts";
+const SINGLE_SOURCE = "server/core/runtime/thinking-levels.ts";
 const FULL_SET = /\[\s*"off"\s*,\s*"minimal"\s*,\s*"low"\s*,\s*"medium"\s*,\s*"high"\s*,\s*"xhigh"\s*,\s*"max"\s*\]/;
 
 function productionFiles(dir: string, out: string[] = []): string[] {
@@ -31,7 +31,7 @@ function productionFiles(dir: string, out: string[] = []): string[] {
 	return out;
 }
 
-const files = ["server", "packages/keel/src", "web/src"].flatMap((dir) => productionFiles(dir));
+const files = ["server", "server/core/runtime", "web/src"].flatMap((dir) => productionFiles(dir));
 
 describe("思考档位词表：单源", () => {
 	it("词表与判定", () => {
@@ -48,7 +48,7 @@ describe("思考档位词表：单源", () => {
 	});
 
 	it("旧导出面仍在（subagent-templates 与前端常量都只是再导）", () => {
-		expect(readFileSync(join(ROOT, "packages/keel/src/subagent-templates.ts"), "utf8")).toContain("thinking-levels.js");
+		expect(readFileSync(join(ROOT, "server/core/runtime/subagent-templates.ts"), "utf8")).toContain("thinking-levels.js");
 		const web = readFileSync(join(ROOT, "web/src/thinking-levels.ts"), "utf8");
 		expect(web).toContain("THINKING_LEVELS");
 		expect(web).not.toMatch(FULL_SET);

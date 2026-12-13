@@ -75,6 +75,11 @@ export interface StreamTurnRequest {
 	readonly tools: readonly ToolSchema[];
 	readonly thinkingLevel?: ThinkingLevel;
 	readonly signal: AbortSignal;
+	/**
+	 * 会话 id：只有路由类 provider 用它（OpenCode 要求 `x-opencode-session`，缺了直接 400）。
+	 * 引擎把会话 id 透传到这里，适配器不能自己编一个——同一对话必须稳定同一值。
+	 */
+	readonly sessionId?: string;
 }
 
 export type StreamChunk =

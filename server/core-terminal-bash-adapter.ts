@@ -11,7 +11,7 @@
  *   · 后台命令结束的通知措辞在这里（含最后一段输出），投递走内核给的 `deliverNote`；
  *   · 工具本体与守卫、`abortBash` 句柄仍由内核 `guarded` 那层包（不在这里重复）。
  */
-import type { TerminalBashFactory } from "../packages/keel/src/contracts/terminal-bash.js";
+import type { TerminalBashFactory } from "./core/runtime/contracts/terminal-bash.js";
 import { makeTerminalBashTool, stripAnsi, type TerminalManager } from "./terminals.js";
 
 /** 只取本适配器需要的设置字段（不让调用方传整个 settings 快照类型）。 */

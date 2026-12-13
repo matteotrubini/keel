@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DispatchSession, TerminalManagerLike } from "../../packages/keel/src/engine-service.js";
-import { createTerminalHandlers } from "../../packages/keel/src/domains/terminals/index.js";
+import type { DispatchSession, TerminalManagerLike } from "../../server/core/runtime/engine-service.js";
+import { createTerminalHandlers } from "../../server/core/runtime/domains/terminals/index.js";
 import { handleTerminalMessage } from "../../server/dispatch-domain-handlers.js";
 
 function fakeTerminalManager(): { manager: TerminalManagerLike; calls: string[] } {

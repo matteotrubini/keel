@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PluginAgentTool, PluginToolSyncPort } from "../../packages/keel/src/contracts/plugin.js";
+import type { PluginAgentTool, PluginToolSyncPort } from "../../server/core/runtime/contracts/plugin.js";
 import {
 	enabledPluginAgentToolDefs,
 	pluginAgentToolNames,
-} from "../../packages/keel/src/adapters/tools/plugin-agent-tools.js";
-import { PluginToolsBinder } from "../../packages/keel/src/app/plugin-tools-binder.js";
+} from "../../server/core/runtime/adapters/tools/plugin-agent-tools.js";
+import { PluginToolsBinder } from "../../server/core/runtime/app/plugin-tools-binder.js";
 import { createCorePluginToolSync } from "../../server/core-plugin-tool-sync-adapter.js";
 
 function tool(name: string, pluginId = "demo"): PluginAgentTool {

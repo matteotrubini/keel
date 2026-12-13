@@ -142,6 +142,25 @@ describe("page conversation order", () => {
 		expect(ids(conversationOrder.sort(projectScope, [recent, parent], identity))).toEqual(["parent", "recent"]);
 	});
 
+	it("多个对话同时跑时，引擎输出推高的最近活动时间不会重排（只认用户创作时间）", () => {
+		const order = new ConversationOrder();
+		const older = { id: "older", modified: 100, editedAt: 100 };
+		const newer = { id: "newer", modified: 200, editedAt: 200 };
+		expect(ids(order.sort(scope, [older, newer], identity))).toEqual(["newer", "older"]);
+		// 两条都在流式输出：`modified` 各自涨，`editedAt` 不变 —— 顺序必须一动不动。
+		const streaming = [
+			{ ...older, modified: 9_000 },
+			{ ...newer, modified: 5_000 },
+		];
+		expect(ids(order.sort(scope, streaming, identity))).toEqual(["newer", "older"]);
+		// 用户真的在 `older` 里写了东西：这才是唯一的移动理由。
+		const edited = [
+			{ ...older, modified: 9_000, editedAt: 9_000 },
+			{ ...newer, modified: 5_000, editedAt: 200 },
+		];
+		expect(ids(order.sort(scope, edited, identity))).toEqual(["older", "newer"]);
+	});
+
 	it("places a newly created or discovered conversation at the top by its modified time", () => {
 		const order = new ConversationOrder();
 		const existing = { id: "existing", modified: 100 };

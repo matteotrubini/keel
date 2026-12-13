@@ -41,7 +41,7 @@
 `details`，前端 `AttachmentCard`、`question-attachments.ts`（编辑重发）再读它。所以形状只有
 **一个产出点**：
 
-- `packages/keel/src/contracts/attachment-cards.ts#attachmentCardDetails()`——写者一律调用它，
+- `server/core/runtime/contracts/attachment-cards.ts#attachmentCardDetails()`——写者一律调用它，
   读者只认 `AttachmentCardDetails`。两个引擎各写一套时，「某个引擎漏一个 mode」只会在线上被发现
   （#1144 / #1147 / #1150 是同一族）。
 - `web/src/attachment-card.ts#attachmentCardView()`——`details` → 图标 / 徽标 / 路径形态 /
@@ -67,7 +67,7 @@
   `role="button"` / `aria-expanded`，也不接点击；卡头 tooltip 不再写「展开/收起」。
   引用类卡片的 `content` 是模型侧提示词片段，不能展开给用户看（对话/画布卡曾经能点开看到伪 XML）。
 
-附件在 `packages/keel/src/domains/turns/attachments.ts` 中一次性转换为当前用户轮次的 `PreparedUserTurn`。文件引用与视觉桥进入模型正文，图片进入同一个 `images` 数组，附件数组只保留无内联字节的结构化引用，供排队、撤回与重投使用。浏览器首次上传仍可携带 base64，`server/core-attachments-adapter.ts` 会立刻把每个图片和文件写入内容寻址附件库，之后队列快照只传播 `attachmentHash` 与 `attachmentUrl`。禁止把交互式附件另送 `sendCustomMessage(deliverAs: "nextTurn")`，否则插话和追问会跨轮缓冲。已发送消息从 `details.attachments` 投影附件 chip。
+附件在 `server/core/runtime/domains/turns/attachments.ts` 中一次性转换为当前用户轮次的 `PreparedUserTurn`。文件引用与视觉桥进入模型正文，图片进入同一个 `images` 数组，附件数组只保留无内联字节的结构化引用，供排队、撤回与重投使用。浏览器首次上传仍可携带 base64，`server/core-attachments-adapter.ts` 会立刻把每个图片和文件写入内容寻址附件库，之后队列快照只传播 `attachmentHash` 与 `attachmentUrl`。禁止把交互式附件另送 `sendCustomMessage(deliverAs: "nextTurn")`，否则插话和追问会跨轮缓冲。已发送消息从 `details.attachments` 投影附件 chip。
 
 ### 草稿 = 文字 + 附件引用：一条记录、一个落盘口（issue #1129）
 
@@ -80,7 +80,7 @@
 - **落盘**：`toDraftAttachments()`（`web/src/composer-draft.ts`）剥掉内联字节，只留
   `{path, mode, lines, quote, terminalId, conversationId, sessionPath, attachmentHash, attachmentUrl, mimeType, size, isDir}`；
   `useComposerDraft` 把文字与附件一起写 localStorage 镜像（`pi-web-ui:composer-draft:<sessionId>`）并 `draft_update`。
-  服务端 `packages/keel/src/composer-drafts.ts` 的 `composer_drafts` 表有 `attachments` 列（JSON），
+  服务端 `server/core/runtime/composer-drafts.ts` 的 `composer_drafts` 表有 `attachments` 列（JSON），
   `normalizeDraftAttachments` 会再剥一次内联字节、限条数（64）与体积（32KB）——base64 永远进不了草稿库。
 - **恢复**：切会话 / 刷新都由同一个 `selectDraftToRestore()` 挑「服务端 vs 本地镜像」里较新的那条，
   一起 `setText()` + 整批放回附件。只有附件没有文字也是一条合法草稿（老实现会把它当空草稿删掉）。
@@ -98,7 +98,7 @@
 - 前端：`quote-selection.ts` 校验选区范围，排除操作按钮、输入框和跨消息选区；`SelectionQuoteButton` 定位浮动按钮；`TextQuoteCard` 在输入框、已发送消息和编辑重问中展示引用。
 - 标准 pi 引擎：`buildAttachmentMessages` 生成引用素材后，由 `extractStreamingPayload()` 收进当前用户消息的 `quotes`，`formatStreamingPrompt()` 将其编码在同一个 TurnInput 末尾。序列化时还原为用户消息的 `details.quotes`。
 - 标准 pi 引擎队列：展示时拆出引用卡片；撤回时恢复提问草稿和引用附件；移除时连同引用一起删除。输入框和编辑重问均允许仅发送引用。
-- DeepSeek Harness 引擎：引用作为独立文字块发送，`dsh-serialize.ts` 在历史回放时还原为用户消息的 `details.quotes`；续聊、编辑和分支上下文重新编码这些引用。编码和校验共用 `packages/keel/src/text-quote.ts`。
+- DeepSeek Harness 引擎：引用作为独立文字块发送，`dsh-serialize.ts` 在历史回放时还原为用户消息的 `details.quotes`；续聊、编辑和分支上下文重新编码这些引用。编码和校验共用 `server/core/runtime/text-quote.ts`。
 - 回归：`tests/unit/quote-selection.test.ts`、`text-quote.test.ts` 和附件/草稿相关单元测试；构建后运行 `node tests/quote-selection-ui-test.mjs`，使用真实 Chrome 和本地模拟模型服务验证发送、刷新和编辑恢复，不访问真实模型。
 
 ## 图片问答（无工作区路径）

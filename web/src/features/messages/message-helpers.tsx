@@ -1,7 +1,7 @@
 import {
 	LEGACY_SUBAGENT_NOTICE_HEADER_EN,
 	SUBAGENT_NOTICE_HEADER,
-} from "../../../../packages/keel/src/subagent-notices.js";
+} from "../../../../server/core/runtime/subagent-notices.js";
 import type { ReactNode } from "react";
 import {
 	FiCode,

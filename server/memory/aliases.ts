@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { openVersionedDoc } from "../../packages/keel/src/versioned-doc.js";
+import { openVersionedDoc } from "../core/runtime/versioned-doc.js";
 import { memoryBaseDir, normalizeMemoryDocPath, normalizeMemoryFolderPath } from "./paths.js";
 
 /**

@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Conversation } from "../../packages/keel/src/kernel/conversation/index.js";
+import { Conversation } from "../../server/core/runtime/kernel/conversation/index.js";
 import {
 	dispatchedConversationOf,
 	isDraftEphemeral,
 	isRunKind,
-} from "../../packages/keel/src/kernel/conversation/index.js";
-import { transcriptPlacementOf } from "../../packages/keel/src/domains/sessions/placement.js";
-import { conversationRowKind } from "../../packages/keel/src/conversation-rows.js";
+} from "../../server/core/runtime/kernel/conversation/index.js";
+import { transcriptPlacementOf } from "../../server/core/runtime/domains/sessions/placement.js";
+import { conversationRowKind } from "../../server/core/runtime/conversation-rows.js";
 
 /**
  * #1135 守卫：**「转录写不写、写哪里」只由对话自己的事实决定**。

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ApprovalWaiter } from "../../packages/keel/src/domains/interactions/wire.js";
-import type { SettingsFramePort } from "../../packages/keel/src/contracts/settings.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/contracts/core-engine-errors.js";
-import { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
-import { createSettingsHandlers } from "../../packages/keel/src/domains/settings/handlers.js";
+import type { ApprovalWaiter } from "../../server/core/runtime/domains/interactions/wire.js";
+import type { SettingsFramePort } from "../../server/core/runtime/contracts/settings.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/contracts/core-engine-errors.js";
+import { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
+import { createSettingsHandlers } from "../../server/core/runtime/domains/settings/handlers.js";
 
 function fakeTransport(): { sent: ServerMessage[]; port: { send(m: ServerMessage): void; isClosed(): boolean } } {
 	const sent: ServerMessage[] = [];

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { sleep } from "./async-utils.js";
 import { resolveDefaultDataDir } from "../shared/data-dir.js";
+import { resolveWindowsBash } from "./windows-bash.js";
 import { chmodSync, existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -28,13 +29,13 @@ import { BASH_DESCRIPTION, BASH_PARAMETERS, BASH_PROMPT_GUIDELINES, BASH_PROMPT_
 import { withDefaultBashTimeout } from "./bash-timeout.js";
 import { splitConptyDa1, stripTerminalQueryRequests, isTerminalQueryResponse } from "./terminal-query.js";
 import { pick, type ServerLang } from "./i18n.js";
-import { applyHeadTail } from "../packages/keel/src/adapters/tools/bash-output.js";
+import { applyHeadTail } from "./core/runtime/adapters/tools/bash-output.js";
 import {
 	loadCommands as keelLoadCommands,
 	saveCommandsFile as keelSaveCommandsFile,
-} from "../packages/keel/src/commands-file.js";
-import { isInsideRoots, realPathOrNearest } from "../packages/keel/src/path-boundary.js";
-import { Scope } from "../packages/keel/src/scope.js";
+} from "./core/runtime/commands-file.js";
+import { isInsideRoots, realPathOrNearest } from "./core/runtime/path-boundary.js";
+import { Scope } from "./core/runtime/scope.js";
 import { armDelay } from "./plugin-schedule.js";
 import {
 	getGlobalRemoteSshService,
@@ -56,7 +57,7 @@ export function commandsFilePath(workspaceRoot: string): string {
 }
 
 /**
- * 命令文件的读写单源在 keel（`packages/keel/src/commands-file.ts`）：这里只把「落哪」绑上去
+ * 命令文件的读写单源在 keel（`server/core/runtime/commands-file.ts`）：这里只把「落哪」绑上去
  * （远程工作区落会话目录，本地落 `<workspace>/.pi`）。
  */
 export async function loadCommands(
@@ -527,46 +528,20 @@ function bashArgs(shell: string): string[] {
 
 function resolveShell(): { shell: string; args: string[] } {
 	if (isWindows) {
+		// `KEEL_SHELL` 可以是 pwsh / cmd（用户显式选的终端壳），所以先原样尊重，再谈 bash 候选。
 		const explicit = process.env.KEEL_SHELL;
 		if (explicit) return { shell: explicit, args: bashArgs(explicit) };
-		const she = process.env.SHELL;
-		if (she && existsSync(she)) return { shell: she, args: bashArgs(she) };
-		const pf = process.env.ProgramFiles;
-		const pf86 = process.env["ProgramFiles(x86)"];
-		for (const cand of [
-			pf ? join(pf, "Git", "bin", "bash.exe") : "",
-			pf86 ? join(pf86, "Git", "bin", "bash.exe") : "",
-		]) {
-			if (cand && existsSync(cand)) return { shell: cand, args: ["-i"] };
-		}
-		const busybox = join(resolveDefaultDataDir(), "bin", "bash.exe");
-		if (existsSync(busybox)) return { shell: busybox, args: ["-i"] };
+		const bash = resolveWindowsBash();
+		if (bash) return { shell: bash, args: ["-i"] };
 		return { shell: process.env.COMSPEC || "powershell.exe", args: [] };
 	}
 	return { shell: process.env.SHELL || "bash", args: ["-i"] };
 }
 
 function resolveBashShell(): { shell: string; args: string[] } {
-	if (isWindows) {
-		const explicit = process.env.KEEL_SHELL;
-		if (explicit && existsSync(explicit)) return { shell: explicit, args: ["-i"] };
-		const she = process.env.SHELL;
-		if (she && existsSync(she) && she.toLowerCase().includes("bash")) return { shell: she, args: ["-i"] };
-		const pf = process.env.ProgramFiles;
-		const pf86 = process.env["ProgramFiles(x86)"];
-		for (const cand of [
-			pf ? join(pf, "Git", "bin", "bash.exe") : "",
-			pf86 ? join(pf86, "Git", "bin", "bash.exe") : "",
-		]) {
-			if (cand && existsSync(cand)) return { shell: cand, args: ["-i"] };
-		}
-		const busybox = join(resolveDefaultDataDir(), "bin", "bash.exe");
-		if (existsSync(busybox)) return { shell: busybox, args: ["-i"] };
-	}
-	const she = process.env.SHELL;
-	if (she && (she.endsWith("bash") || she.endsWith("bash.exe")) && existsSync(she)) {
-		return { shell: she, args: ["-i"] };
-	}
+	// 候选顺序单源在 `windows-bash.ts`（含桌面随包与 busybox 兜底），这里只负责给它加交互参数。
+	const bash = isWindows ? resolveWindowsBash() : (process.env.SHELL ?? null);
+	if (bash && existsSync(bash)) return { shell: bash, args: ["-i"] };
 	return { shell: "bash", args: ["-i"] };
 }
 
@@ -2259,7 +2234,7 @@ export function cleanBashOutput(raw: string, nonce: string, command = "", inject
 let oneShotBashSeq = 0;
 
 /**
- * `head` / `tail` 截断的**单源在内核**（`packages/keel/src/adapters/tools/bash-output.ts`）：
+ * `head` / `tail` 截断的**单源在内核**（`server/core/runtime/adapters/tools/bash-output.ts`）：
  * 生产 bash 在 `guarded` 里也用它，宿主这里只转出（终端接管与原生两条路的截断行为必须一样）。
  */
 export { applyHeadTail };

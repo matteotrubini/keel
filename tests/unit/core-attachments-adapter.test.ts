@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { createCoreAttachments } from "../../server/core-attachments-adapter.js";
 import { initAttachmentStore } from "../../server/attachment-store.js";
-import type { AttachmentContext } from "../../packages/keel/src/contracts/attachments.js";
+import type { AttachmentContext } from "../../server/core/runtime/contracts/attachments.js";
 
 const dirs: string[] = [];
 afterEach(() => {

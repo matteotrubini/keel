@@ -1,16 +1,16 @@
 import { join } from "node:path";
-import type { CompactionPatchHooks, SettingsFramePort } from "../packages/keel/src/contracts/settings.js";
+import type { CompactionPatchHooks, SettingsFramePort } from "./core/runtime/contracts/settings.js";
 import type {
 	LazyCatalogInput,
 	PromptRenderCapable,
 	PromptRenderInput,
-} from "../packages/keel/src/contracts/prompt-render.js";
-import { lazyCatalogInput, lazyEffectiveOf, lazyOnDemandOf } from "../packages/keel/src/domains/tools/lazy-state.js";
-import type { McpServerInventory } from "../packages/keel/src/contracts/plugins.js";
-import type { CoreSettingsSinks } from "../packages/keel/src/app/core-engine.js";
-import { ApprovalRulesStore } from "../packages/keel/src/approval-rules.js";
-import { SubagentTemplatesStore } from "../packages/keel/src/subagent-templates.js";
-import { isTraditionalLocale, resolveServerLang } from "../packages/keel/src/i18n.js";
+} from "./core/runtime/contracts/prompt-render.js";
+import { lazyCatalogInput, lazyEffectiveOf, lazyOnDemandOf } from "./core/runtime/domains/tools/lazy-state.js";
+import type { McpServerInventory } from "./core/runtime/contracts/plugins.js";
+import type { CoreSettingsSinks } from "./core/runtime/app/core-engine.js";
+import { ApprovalRulesStore } from "./core/runtime/approval-rules.js";
+import { SubagentTemplatesStore } from "./core/runtime/subagent-templates.js";
+import { isTraditionalLocale, resolveServerLang } from "./core/runtime/i18n.js";
 import { normalizeRetryMaxAttempts, normalizeSkillList, type ClientStateStore } from "./client-state.js";
 import type { MarkerService } from "./marker-service.js";
 import { currentCorePluginsHandle } from "./core-plugins-handle.js";
@@ -25,8 +25,8 @@ import {
 	normalizeLazyOnDemandList,
 	lazyLoadingDisabledTools,
 	presetShowsSkillCatalog,
-} from "../packages/keel/src/tool-catalog.js";
-import { LOAD_TOOLS_TOOL_NAME } from "../packages/keel/src/tool-names.js";
+} from "./core/runtime/tool-catalog.js";
+import { LOAD_TOOLS_TOOL_NAME } from "./core/runtime/tool-names.js";
 import {
 	applyToolPromptOverrides,
 	effectiveToolPrompt,
@@ -49,7 +49,7 @@ import { formatCompactSignature } from "./tool-signature.js";
 import { readPromptBase } from "./prompt-base-store.js";
 import { fillSkillContents } from "./skill-content-filler.js";
 import { formatCwdForPrompt } from "./remote-ssh-service.js";
-import { isRemoteWorkspaceUri, restoreWorkspaceUriFromSessionDir } from "../packages/keel/src/remote-workspace.js";
+import { isRemoteWorkspaceUri, restoreWorkspaceUriFromSessionDir } from "./core/runtime/remote-workspace.js";
 import { getPkgRoot } from "./pkg-info.js";
 import { appendConstraints, buildPlatformConstraints } from "./platform-constraints.js";
 import { getSharedMemoryService } from "./memory/index.js";
@@ -518,7 +518,7 @@ export function createCoreSettingsHost(options: CoreSettingsAdapterOptions): Set
 
 	const applyToolGating = (): void => {
 		// 内核给了重放口 = 门控**只走内核**（判据含按需已加载集合，单一实现在
-		// packages/keel/src/domains/tools/gate-replay.ts）；这里只剩「提示词覆写」这一半，
+		// server/core/runtime/domains/tools/gate-replay.ts）；这里只剩「提示词覆写」这一半，
 		// 它不归门控判据管，所以不能跟着一起 return 掉。
 		if (options.replayToolGating) {
 			options.replayToolGating();

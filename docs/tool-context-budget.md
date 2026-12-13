@@ -8,7 +8,7 @@
 > `lazyLoadingDisabledTools`）、`server/prompt-composer.ts`（提示词目录段）、
 > `server/tool-prompt-overrides.ts`（逐工具文案覆盖）、`server/agent-service.ts`
 > 的 `applyToolGating` / `lazyToolCatalog` / `promptToolCatalog` / `loadLazyTools`。
-> keel 引擎（默认引擎）的同一套语义在 `packages/keel/src/domains/tools/gate-replay.ts`（门控重放 + JIT）、
+> keel 引擎（默认引擎）的同一套语义在 `server/core/runtime/domains/tools/gate-replay.ts`（门控重放 + JIT）、
 > `domains/tools/lazy-load.ts`（`load_tools` 判定）、`adapters/tools/load-tools.ts`（工具本体）、
 > `app/tool-gating.ts`（宿主口接线）。
 
@@ -36,7 +36,7 @@ SDK 没有自动压缩指令的公开接口，用 `installCompactionInstructions
 
 ### 模型自主压缩：正文由模型给，宿主不另发摘要请求
 
-`compact_context` 的 `summary` 是必填项，模型必须在本轮回复里自己写出压缩后的上下文正文（≥300 字符、≥2 个 `## ` 分节，不合格直接返回错误要求重写）。工具在回合中间只**登记**（`app/manual-compaction.ts` 的 `requestManualCompaction`：存请求 + 关压缩门），回合收口后由 `client-assembly` 的 `runManualCompaction()` 调 `session.compact(instructions)`；正文由宿主压缩补丁在 `_runDefaultCompaction` 里**取走**，直接返回 `{summary, firstKeptEntryId, tokensBefore, details}` 而**不调用任何模型**：边界与大小来自 SDK 自己的 `prepareCompaction`（`preparation.firstKeptEntryId` / `tokensBefore` / `fileOps`），后续 `appendCompaction`、事件与投影刷新仍是 SDK 原流程。因此这条路径不产生额外请求、不消耗摘要输入 token，也不受压缩请求 `cacheRetention: "none"` 影响。
+`compact_context` 的 `summary` 是必填项，模型必须在本轮回复里自己写出压缩后的上下文正文（≥300 字符、≥2 个 `## ` 分节，不合格直接返回错误要求重写）。工具在回合中间只**登记**（`app/manual-compaction.ts` 的 `requestManualCompaction`：存请求 + 关压缩门），但结果带 `terminate`——agent 循环在这批工具结果后立即结束这一轮，所以几毫秒内就走到 `client-assembly` 的 `runManualCompaction()`（真压必须等收口：`session.compact()` 会 abort 当前轮），压完再自动喂一句「继续」续接；登记时同一份请求还会落到 `<sessionFile>.pending-compaction.json`（`server/pending-checkpoint-store.ts`），进程在「工具返回 → 压缩开始」那几毫秒里被杀时，下次打开会话读回来补做（仍只有 `runManualCompaction` 一处执行）。正文由宿主压缩补丁在 `_runDefaultCompaction` 里**取走**，直接返回 `{summary, firstKeptEntryId, tokensBefore, details}` 而**不调用任何模型**：边界与大小来自 SDK 自己的 `prepareCompaction`（`preparation.firstKeptEntryId` / `tokensBefore` / `fileOps`），后续 `appendCompaction`、事件与投影刷新仍是 SDK 原流程。因此这条路径不产生额外请求、不消耗摘要输入 token，也不受压缩请求 `cacheRetention: "none"` 影响。
 
 补丁的安装点只有一处：会话打开时（`engine-sessions` 的 `onOpened` → `settingsFrame.installCompactionPatch`）把 `installCompactionInstructions` 装到会话上，`takeProvidedSummary` 指向内核的 `takePendingCheckpoint`。**正文只消费一次**（取走即请求已执行），所以两条路径不会压两遍：
 
@@ -133,13 +133,13 @@ SDK 没有自动压缩指令的公开接口，用 `installCompactionInstructions
 
 一个问题对象曾经在 `ask_user_question` / `communicate` / `conversation` 各抄一遍
 （`preview` / `recommended` / `dependsOn` / `optionsMap` 这套富交互字段），下发给模型
-就是同一段结构的三份拷贝，改字段还得改三处。现在统一在 `packages/keel/src/question-params.ts`：
+就是同一段结构的三份拷贝，改字段还得改三处。现在统一在 `server/core/runtime/question-params.ts`：
 
 - `richQuestionsSchema()`：富弹窗的全量字段（`preview` / `dependsOn` / `optionsMap` 这些弹窗专属能力的事实源）；
 - `askQuestionsSchema()`：`ask_user_question` 下发给模型的派生视图——去掉弹窗专属字段与装饰关键字，模型只看到「问什么、给哪些选项」，字段定义仍只有富档一处；
 - **跨对话工具不再声明问题/回答结构**：`communicate` 的 `request`/`reply` 与 `conversation`
   的 `consult`/`answer` 只收纯文本 `message`，结构化提问只留在 `ask_user_question`。
-  服务端在状态机入口（`packages/keel/src/conversation-communication.ts` 的 `questionsFromMessage()` /
+  服务端在状态机入口（`server/core/runtime/conversation-communication.ts` 的 `questionsFromMessage()` /
   `answersFromMessage()`）把文本折成内部结构：问题包成 `[{ id: "q1", question: message }]`，
   回答按待答问题展开成 `{ id, selected: [], custom: message }`。旧的结构化
   `questions`/`answers` 仍然照收（TypeBox 不写 `additionalProperties: false`），由
@@ -199,7 +199,7 @@ SDK 没有自动压缩指令的公开接口，用 `installCompactionInstructions
 （−33%，约省 1.3k tokens/轮）**。
 
 > 工具已下线（后续变更）：`delegate_task` 不再存在，结构化派单并入 `conversation` 的 `brief`
-> 参数（六段仍在服务端校验，`packages/keel/src/delegation-brief.ts`），所以下文凡是把
+> 参数（六段仍在服务端校验，`server/core/runtime/delegation-brief.ts`），所以下文凡是把
 > `delegate_task` 当作在册工具的行，只反映当时的测量口径。
 
 > 后续产品决定（见 `server/tool-manager.ts` 目录）：`ls` / `patch` / `delegate_task` / `sandbox` /

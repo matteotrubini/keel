@@ -3,7 +3,7 @@ import {
 	appendLoadedTools,
 	resolveActiveToolNames,
 	type ToolGatingInput,
-} from "../../packages/keel/src/domains/tools/index.js";
+} from "../../server/core/runtime/domains/tools/index.js";
 
 const allSupported = () => true;
 

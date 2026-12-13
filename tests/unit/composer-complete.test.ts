@@ -3,7 +3,7 @@ import {
 	DEFAULT_COMPOSER_COMPLETE_PROMPT,
 	mergeComposerCompleteSettings,
 	normalizeComposerCompleteSettings,
-} from "../../packages/keel/src/composer-complete-settings.js";
+} from "../../server/core/runtime/composer-complete-settings.js";
 import {
 	buildComposerCompletePromptParts,
 	parseComposerCompleteRequest,

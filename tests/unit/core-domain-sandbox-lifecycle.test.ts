@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planSandboxLifecycle, type SandboxOwnerFact } from "../../packages/keel/src/domains/sandbox/lifecycle.js";
+import { planSandboxLifecycle, type SandboxOwnerFact } from "../../server/core/runtime/domains/sandbox/lifecycle.js";
 
 const isInside = (target: string, root: string) =>
 	target === root || target.startsWith(root.endsWith("/") ? root : `${root}/`);

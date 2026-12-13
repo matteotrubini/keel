@@ -2,8 +2,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { refreshSessions } from "../../packages/keel/src/domains/history/frame.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+import { refreshSessions } from "../../server/core/runtime/domains/history/frame.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
 /**
  * 历史列表出口的唯一语义：**空帧是权威答案**（客户端收到会整片清掉已渲染的行）。

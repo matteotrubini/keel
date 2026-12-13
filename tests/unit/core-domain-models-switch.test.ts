@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ClientStateStore } from "../../server/client-state.js";
-import type { ModelAdminPort, ModelMemoryPort } from "../../packages/keel/src/contracts/model-admin.js";
-import type { TransportPort } from "../../packages/keel/src/contracts/ports.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import type { SessionRegistry } from "../../packages/keel/src/app/session-registry.js";
-import { ClientRuntime, type ClientFrames } from "../../packages/keel/src/app/client-runtime.js";
-import { createModelMemory } from "../../packages/keel/src/adapters/state/model-memory.js";
-import { conversationViewFromSession } from "../../packages/keel/src/adapters/sdk/view.js";
+import type { ModelAdminPort, ModelMemoryPort } from "../../server/core/runtime/contracts/model-admin.js";
+import type { TransportPort } from "../../server/core/runtime/contracts/ports.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
+import type { SessionRegistry } from "../../server/core/runtime/app/session-registry.js";
+import { ClientRuntime, type ClientFrames } from "../../server/core/runtime/app/client-runtime.js";
+import { createModelMemory } from "../../server/core/runtime/adapters/state/model-memory.js";
+import { conversationViewFromSession } from "../../server/core/runtime/adapters/sdk/view.js";
 
 const MODEL = { provider: "demo", id: "m1", name: "Demo" };
 

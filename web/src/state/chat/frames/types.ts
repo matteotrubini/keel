@@ -11,7 +11,7 @@
  * - 各域自己的 ref：`pendingCwdRef` / `pendingNewChatPromoteRef` / `answeredQuestionsRef` / …
  *
  * 纪律：`frames/*` **只做翻译**（帧 → dispatch / 服务回调），不在这里长业务判断；
- * 需要仲裁（谁先谁后、谁说了算）的地方走 `packages/keel/src/scope.ts` 的 `bail` 有序链。
+ * 需要仲裁（谁先谁后、谁说了算）的地方走 `server/core/runtime/scope.ts` 的 `bail` 有序链。
  */
 import type { Dispatch, MutableRefObject } from "react";
 import type { AppSendContext } from "../../../app-globals";

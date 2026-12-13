@@ -6,9 +6,9 @@
  * 另一半在前端：`bgTaskFromJobRow()` / `bgTaskEntriesFromToolResult()` 只按形状认任务。
  */
 import { describe, expect, it } from "vitest";
-import { bgJobRow, bgJobStatusOf } from "../../packages/keel/src/bg-job-row.js";
-import { jobExitNotice } from "../../packages/keel/src/bg-job-notice.js";
-import { JOB_TASK_PREFIX } from "../../packages/keel/src/protocol.js";
+import { bgJobRow, bgJobStatusOf } from "../../server/core/runtime/bg-job-row.js";
+import { jobExitNotice } from "../../server/core/runtime/bg-job-notice.js";
+import { JOB_TASK_PREFIX } from "../../server/core/runtime/protocol.js";
 import { bgTaskEntriesFromDetails, bgTaskFromJobRow } from "../../web/src/bg-task-notification.js";
 import { bgTaskEntriesFromToolResult } from "../../web/src/bg-task-registry.js";
 import { backgroundJobRow } from "../../server/background-task-service.js";

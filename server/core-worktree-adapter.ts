@@ -1,4 +1,4 @@
-import type { WorktreePort } from "../packages/keel/src/contracts/worktree.js";
+import type { WorktreePort } from "./core/runtime/contracts/worktree.js";
 import { getWorktreeContext, normalizeWirePath, removeWorktree } from "./worktree-service.js";
 
 /**

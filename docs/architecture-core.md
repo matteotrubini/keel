@@ -25,16 +25,20 @@
 ## 快照驱动
 
 - **服务端是唯一事实源**：每次 SDK 事件后节流 60ms 推快照（`UiState`），浏览器只按快照渲染。重连只需重发 `get_state`。
-- **出帧闸单源（issue #965）**：`server/snapshot-channel.ts` 的 `SnapshotChannel` 是唯一决定「这帧发不发 / 发增量还是全量」的地方，**每个 sink（一个 WS 连接、一个共享 viewer）一份基线**。不变式只有一条：
+- **出帧闸单源（issue #965）**：`server/core/runtime/domains/snapshots/channel.ts` 的 `SnapshotChannel` 是唯一决定「这帧发不发 / 发增量还是全量」的地方，**每个 sink（一个 WS 连接、一个共享 viewer）一份基线**。`server/snapshot-channel.ts` 与 `server/snapshot-sinks.ts` 只是它的 re-export 入口（实体必须在核心里：pi 引擎的宿主也在内核）。不变式只有一条：
   1. 内容键（除 `messages` 外的字段 + 消息 id 序列，**剔除 `rev`/`version` 这两个每帧自增的计数**）与本 sink 上一帧相同 → **一帧不发**；
   2. 与本 sink 上一帧构成纯追加 → `snapshot_delta`，`baseRev` 取**本 sink** 的上一帧 rev；
   3. 其余（换会话 / 非前缀变化 / 新 sink）→ 全量 `snapshot`；
   4. `deliver()` 返回 `false`（背压丢弃 / 视图切换过滤）→ 不提交基线，下一次 flush 自动补全量。
 
-  基线挂在 sink 上而不是会话上的原因：`emit()` 是多 sink 扇出，共用一份基线时落后方必然 `baseRev` 失配 → 客户端 `get_state` → 再发一帧全量，同一份内容被连发多遍（首屏实测 4 帧 × 356KB 全量的来源）。**新增出帧路径不要再自己判全量/增量**，接 `SnapshotChannel` 就行。回归：`tests/unit/snapshot-channel.test.ts`、`tests/snapshot-frame-budget-test.mjs`（冷开 1 帧全量 + 空转 5s < 4KB）。
+  基线挂在 sink 上而不是会话上的原因：`emit()` 是多 sink 扇出，共用一份基线时落后方必然 `baseRev` 失配 → 客户端 `get_state` → 再发一帧全量，同一份内容被连发多遍（首屏实测 4 帧 × 356KB 全量的来源）。**新增出帧路径不要再自己判全量/增量**，接 `SnapshotChannel` 就行。
+
+  **决策表只看内容、不看时间**：`planSnapshot()` 只回答「全量 / 增量 / 不发」，节流与合并留在生产者（`SnapshotPublisher.request()` 的 60ms 合并、通用引擎自己的调帧层）。决策表一旦也读时钟，同一份内容会在两处被判成「太早了」，而每个 sink 的节奏本来就不同。
+
+  **两个引擎走同一个闸**：引擎只产内容（`SnapshotProduct` = `light` + `messages` + 内容键），交出去的方式是 `TransportPort.publishSnapshot()`——判定在宿主。pi（`CoreEngine.publishSnapshotTo`）与通用引擎（`SnapshotSinkSet`）都用同一份 `SnapshotSinkSet`，因此 pi 也会发 `snapshot_delta`（流式期只传 `light` 里的 `streamingMessage`，不再每 60ms 重发整个消息窗口）。回归：`tests/unit/snapshot-channel.test.ts`、`tests/unit/core-domain-snapshots.test.ts`（publisher → 真闸 → 帧）、`tests/unit/snapshot-channel-single-source.test.ts`（闸外不许拼帧 / 自持基线 / 自判）。
 
 - **`get_state` 是 per-connection 的握手**：客户端可带 `rev`（`{ type: "get_state", rev }`），命中本连接基线且内容未变 → 不回包，落后则回增量，对不上才回全量（`respondWithSnapshot()`）；不带 `rev` 视为「我没有状态」→ 恒回全量。所以**不要**再在 attach / 切会话 / 回滚路径上写 `flushSnapshot(true)`：新 sink 本来就没有基线，第一帧必然是全量。
-- **增量快照（协议 v2）**：前端 reducer 按 rev 链合并，缺口触发防抖 `get_state`；背压下 delta 与 snapshot 同样可丢弃，丢包靠 rev 链断裂自愈。**测试适配**：等「动作后快照」的测试必须同时接受 snapshot_delta（参照 conv-cwd/vision-bridge 的 rev 链合并写法）；连接后的首个快照恒为全量。
+- **增量快照（协议 v2）**：前端 reducer 按 rev 链合并（`ui.rev === d.baseRev` 才收），缺口触发防抖 `get_state`；背压下 delta 与 snapshot 同样可丢弃，丢包靠 rev 链断裂自愈。**两个引擎都会发 `snapshot_delta`**（pi 的增量是「纯追加」——流式期 `appended` 为空、内容在 `light.streamingMessage` 里）。**测试适配**：等「动作后快照」的测试必须同时接受 snapshot_delta（参照 conv-cwd/vision-bridge 的 rev 链合并写法）；连接后的首个快照恒为全量。
 - **计算也只在生产者做一次**：`messagesOf()` 的缓存判据是「`agent.state.messages` 逐条引用未变」而不是「重算签名再比」（后者对 4000 条会话每帧全表 map + 拼几十 KB 字符串，短路发生在工作量之后）；`withHistoricalCompactions()` 用（叶指针, 条数, 数组引用）挡掉每帧一次的 `getBranch()`；`sessionStats()` 用（`getLeafId`, `getEntryCount`）做 O(1) 失效判据，**不按时间窗**猜（时间窗在「遍历多个会话」的调用形状里必然互相踢掉）。
 - **插件状态推送也不重发相同内容**：`host.broadcast()` 在宿主侧按连接记指纹，内容相同的 `plugin_data` 直接跳过（新连接没有记录，首次一定拿得到）。
 - **WS permessage-deflate**：WebSocketServer 开启压缩（threshold 16KB），大会话多 MB snapshot 线上传输降数倍；小消息（notice/心跳）不压省 CPU。
@@ -44,15 +48,15 @@
 
 ### `message_delta` 实时增量通道
 
-`message_update` 事件 → 只对**活动对话**推 `message_delta`（`conversationId` + 每对话单调 `seq` + `messageId = stream-<ts>`（与 `serializeStreamingMessage` 的稳定 id 一致）+ 实时 usage + 剥离 `partial` 后的 thinking/text delta）。它**不经 snapshot 通道**——`send()` 背压只丢 snapshot（`tool_delta` 另有一条 1MB 的 socket 积压上限，见下），`message_delta` 永远可达，大会话不再因背压停更。前端 `applyMessageDelta`（`web/src/message-delta.ts` 纯函数、不可变——StrictMode 双调 reducer 会把原地 mutation 加倍）patch `streamingMessage` + `stats.tokens`；seq 缺口触发防抖 `get_state` 重同步；snapshot 权威收敛。
+`message_update` 事件 → 只对**活动对话**推 `message_delta`（`conversationId` + 每对话单调 `seq` + `messageId = stream-<ts>`（与 `serializeStreamingMessage` 的稳定 id 一致）+ thinking/text delta）。它**不经 snapshot 通道**——`send()` 背压只丢 snapshot（`tool_delta` 另有一条 1MB 的 socket 积压上限，见下），`message_delta` 永远可达，大会话不再因背压停更。前端 `applyMessageDelta`（`web/src/message-delta.ts` 纯函数、不可变——StrictMode 双调 reducer 会把原地 mutation 加倍）patch `streamingMessage` + `stats.tokens`；seq 缺口触发防抖 `get_state` 重同步；snapshot 权威收敛。
 
-同时：delta 活跃期（1.5s 内有增量）snapshot 降为**事件驱动检查点**——agent_end / tool_execution_end 立即 flush，其余事件走 2s 兜底定时器（增量负责流畅度、快照只做边界校准）。单测：`tests/unit/message-delta.test.ts`。
+**谁发这条帧**：只有通用引擎（`server/universal/universal-session.ts` 的 `emitDelta()`）。pi 引擎（`server/core/runtime`）**没有这条快车道**：它每次把完整内容（`light` 里带 `streamingMessage`）交给出帧闸，闸按注入量发 `snapshot_delta`——两者对前端是同一个词：`streamingMessage` 的变化。单测：`tests/unit/message-delta.test.ts`。
 
 ### `tool_delta` 同协议
 
-也带 `conversationId` + `seq`，与 message_delta 共享同一每对话单调序列（`conv.deltaSeq`）；前端按对话 Map 追踪 seq，仅活动对话缺口触发重同步（后台对话切回时 snapshot 收敛）。
+也带 `conversationId` + `seq`。它是**累积全文 + `mode:"replace"`**（每帧最多 64KB），所以 socket 积压超 `TOOL_DELTA_BACKPRESSURE_BYTES`（1MB）时服务端丢这一帧——慢客户端不控就是无界写内存。丢帧不影响最终一致：工具结束时 `tool_execution_end` 的那次快照带着完整结果。
 
-它是**累积全文 + `mode:"replace"`**（每帧最多 64KB），所以 socket 积压超 `TOOL_DELTA_BACKPRESSURE_BYTES`（1MB）时服务端丢这一帧——慢客户端不控就是无界写内存。丢帧不影响最终一致：工具结束时 `tool_execution_end` 的那次快照带着完整结果。
+> **现状**：仓库内已经没有 `tool_delta` 的生产者（工具流式输出由 `snapshot_delta` 的 `light` 带出）。协议、前端处理与背压分支保留给外部适配器；新增工具流式通道时先清掉这一层再动。
 
 ### 文件认领的运行生命周期
 
@@ -67,7 +71,7 @@
 前端「向上分页」只做到**不渲染**，数据仍是全量到手：实测一份 287 条 / 17MB 的转录序列化后快照 4MB，打开对话要等整份传完 + parse。所以再把窗口挪到服务端：
 
 - **挂载点**：每连接唯一的发送漏斗（`server/index.ts` 的 `send` 外包一层 `MessageWindowTap`）。五个引擎（pi / DSH / claude / codex / durable）都经这条漏斗，引擎侧**零改动**、口径统一；将来新引擎自动继承。
-- **裁剪**：`snapshot` 的 `state.messages` 裁成尾部窗口并回填 `historyStart`（窗口首条在全量里的下标）/ `historyTotal`；条数上限 `KEEL_HISTORY_WINDOW`（默认 300）+ **字符预算** 150 万字符（截图/tool 输出会把窗口压更短，实测同一份会话 4.00MB → 1.28MB）。`snapshot_delta` 只把新追加的并入缓存并回填两个计数。
+- **裁剪**：`snapshot` 的 `state.messages` 裁成尾部窗口并回填 `historyStart`（窗口首条在全量里的下标）/ `historyTotal`；条数上限 `KEEL_HISTORY_WINDOW`（默认 **80**，`0/off` 关闭）+ **字符预算** 50 万字符（`DEFAULT_HISTORY_CHARS`，截图/tool 输出会把窗口压更短）。`snapshot_delta` 只把新追加的并入缓存并回填两个计数。
 - **翻页**：`load_earlier_messages {count|all}` → 服务端回 `earlier_messages`（新增的更早一段，客户端**前插**）。窗口起点**单调不增**：客户端翻过的页不会被后续全量快照（重连 / `get_state`）推回去。
 - **不碰 `rev`/`baseRev`**：各引擎增量语义不同，改写版本号会破坏它们的自愈链；翻页只是补齐更早内容，与 rev 无关。
 - **前端配合**（`web/src/components/MessageList.tsx`）：`hasEarlier` = 本地未展示 + `historyStart`；滚轮接近顶部/点「加载更早」时本地够用就本地撑开，否则向服务端要一页；打开页内搜索或「全部展开」时 `all: true` 一次拉全，保证搜得到全文。
@@ -76,7 +80,7 @@
 
 ## 协议单源（types.ts 是 re-export shim，不再手工同步）
 
-`packages/keel/src/protocol.ts` 是唯一事实源；`web/src/types.ts` 用 `export type * from "../../server/protocol"` 全量再导出（纯类型，构建时擦除），前端本地类型（FileContent/FileListing/ToolStatus）附在 shim 下方。
+`server/core/runtime/protocol.ts` 是唯一事实源；`web/src/types.ts` 用 `export type * from "../../server/protocol"` 全量再导出（纯类型，构建时擦除），前端本地类型（FileContent/FileListing/ToolStatus）附在 shim 下方。
 
 新增/修改任何消息：只改 `protocol.ts`，然后在 `server/index.ts` 的 `dispatch` switch 和 `web/src/use-chat.ts` 的 `onmessage` switch 各加一个分支。注意 protocol.ts 必须保持**纯类型导出**（不能加 const/function 等运行时代码，否则破坏 type-only 前提）；`npm run check:protocol` 守护这两个不变量。
 
@@ -122,15 +126,15 @@
 
 `web/src/app-globals.ts` 是模块级单例 store，放「**整棵树都要知道**」的少量运行态：服务端身份/能力（整个连接内只变一次）+ 连接态与当前工作目录（低频变化，靠单字段订阅隔离）：
 
-| 字段                            | 来源                                                         | 谁在用                                                                                                             |
-| ------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `engine`（`"pi"` / `"dsh"`）    | `ready.engine`（老服务端不传 → 回落 `"pi"`）                 | FooterBar 引擎图标、GoalBar/SettingsModal/ChatInput 的 DSH gating（无审查模型 / 无插件市场 / 无 mid-run steering） |
-| `managed`（`KEEL_MANAGED=1`）   | `ready.managed`                                              | TopBar 更新入口、PiSetupModal 安装引导、SettingsModal 插件市场                                                     |
-| `tabs`（`KEEL_TABS`）           | `ready.tabs`                                                 | 顶栏视图 tab 白名单（undefined = 全部）                                                                            |
-| `service`（被哪个平台服务托管） | `ready.service`（`packages/keel/src/launch-origin.ts` 探测） | TopBar 更新面板的「重启服务」按钮（缺省 = 前台/dev/Docker → 不画按钮，服务端也拒绝 `restart_service`）             |
-| `appVersion` / `serverVersion`  | `ready`                                                      | TopBar 版本号                                                                                                      |
-| `status` / `ready`              | useChat 的 reducer（`status` 动作 / hello+快照）             | 左栏（能不能拉清单）、ChatInput（输入框能不能用）、TopBar / FooterBar 的连接点                                     |
-| `cwd`（当前对话的工作目录）     | `chat.state?.cwd`                                            | 左栏分组与「当前」标记、右栏路径拼接、全局搜索的当前项目标记、底栏目录选择器                                       |
+| 字段                            | 来源                                                           | 谁在用                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `engine`（`"pi"` / `"dsh"`）    | `ready.engine`（老服务端不传 → 回落 `"pi"`）                   | FooterBar 引擎图标、GoalBar/SettingsModal/ChatInput 的 DSH gating（无审查模型 / 无插件市场 / 无 mid-run steering） |
+| `managed`（`KEEL_MANAGED=1`）   | `ready.managed`                                                | TopBar 更新入口、PiSetupModal 安装引导、SettingsModal 插件市场                                                     |
+| `tabs`（`KEEL_TABS`）           | `ready.tabs`                                                   | 顶栏视图 tab 白名单（undefined = 全部）                                                                            |
+| `service`（被哪个平台服务托管） | `ready.service`（`server/core/runtime/launch-origin.ts` 探测） | TopBar 更新面板的「重启服务」按钮（缺省 = 前台/dev/Docker → 不画按钮，服务端也拒绝 `restart_service`）             |
+| `appVersion` / `serverVersion`  | `ready`                                                        | TopBar 版本号                                                                                                      |
+| `status` / `ready`              | useChat 的 reducer（`status` 动作 / hello+快照）               | 左栏（能不能拉清单）、ChatInput（输入框能不能用）、TopBar / FooterBar 的连接点                                     |
+| `cwd`（当前对话的工作目录）     | `chat.state?.cwd`                                              | 左栏分组与「当前」标记、右栏路径拼接、全局搜索的当前项目标记、底栏目录选择器                                       |
 
 写入点两处，都是单一来源、只镜像不复制：`use-chat.ts` 收到 `ready` 时写身份/能力（**在 dispatch 之前**同步落地，不闪一帧 `pi`）；另一个 effect 把 `ready` / `status` / `cwd` 镜像过来（值就是 reducer 里的真值，最多晚一帧 —— 对应默认值只会是「未就绪 / 未连接 / 空目录」，看不出来）。非 React 代码用 `getAppGlobals()` / `subscribeAppGlobals()`。
 
@@ -157,12 +161,12 @@
 ## 会话退役与扩展运行态（#958）
 
 - **退役是终态，不是「无记忆再跑一轮」**：SDK 的 `AgentSession.dispose()` 只给 `ExtensionRunner` 打 `staleMessage`，`sdk.js` 的 `extensionRunnerRef.current` 仍指向它，`transformContext` 只判 `if (!runner)`——于是「已 dispose 的会话被再喂一轮」时每轮全量 `structuredClone` + 每个扩展一条带栈 stale 报错（实测单会话 3,659 条 / 9.7 MB 日志 / 单核 53%）。
-- **两个单源（`packages/keel/src/session-turns.ts`）**：
+- **两个单源（`server/core/runtime/session-turns.ts`）**：
   - **退役**：`guardSession(session)` 在宿主接手会话时（`makeConversation` / `bindSession`）包一层 `dispose`，任何来源的 dispose 都把它记进 `retired`（WeakSet，按会话身份），并顺手清 `_extensionRunnerRef.current`；`isRetiredSession()` 是唯一判定。幂等，不吞原 dispose。
   - **会话身份**：`Conversation.session` 是 `conv.runtime.session` 的**只读投影**（接口 `readonly session` + `makeConversation` 里的 getter 读 `this.runtime.session`）：换会话只有一种写法——赋值 `conv.runtime`。`server/` 内出现 `conv.session = …` 会被守卫测试直接判红（此前两个字段可各自漂移，正是「退役会话仍被喂轮」的温床）。
   - **喂轮**：`promptSession()` / `steerSession()` / `runTurn()` 是**唯一**出口，退役即抛 `SessionRetiredError`（`code: "session_retired"`）。**server/ 内禁止直连 `sendUserMessage` / `session.steer` / `session.prompt`**，由 `tests/unit/session-turn-single-source.test.ts` 静态守卫（原 `delivery-gate-single-source` 里「直连 SDK 站点数」的上限已收紧为 0）。
   - 签名刻意**不是 async**：把 SDK 的 promise 原样返回，微任务时序与改造前一致（投递队列的假体测试按 tick 数收尾）；退役时用 rejected promise 报错，`void promptSession(...).catch(...)` 依旧成立。
-- **退役窗口里的投递不丢也不谎报**：退役是**门的一个谓词**（`GateInput.retired`，#958），不是各调用点各自去 catch 的异常——`deliveryModeOf` 先把退役算成 `gated`，`ConversationDelivery` 的队列语义原样成立：意图留队（回执 `queued`），`bindSession` 结束后统一 `drainDeliveries` 重投，`steerSubagentRound` 从 `missed` 变成排队。**不**算 `closed`：force reset 里「旧 session 已 dispose、新 session 还没绑」的窗口是暂时的，判 closed 会把排队消息全丢掉；也不再去读僵尸 session 的 `isStreaming`（那是上一轮残留的读数，旧门下会让 `steer` 塞进一轮死轮）。`deliverIntent` / `deliverFromOutside` 的 `SessionRetiredError` 捕获保留作**压舱**（门判完之后、提交之前那一瞬）。唯一的例外是**用户自己刚打的那段字**：退役窗口里不排队，只给一句「正在重置，稍后重发」——这个窗口可能以 reset 失败告终（那时没有任何排空点），排了就成了一句看不见的承诺。
+- **退役窗口里的投递不谎报**：退役是**门的一种状态**（`turnGateOf()` → `closed`，#958），不是各调用点各自去 catch 的异常——`TurnRunner.deliver()` 在碰 SDK 之前就回 `missed`（带原因），宿主把它转成可见错误（`onTurnError` → `notice`），用户知道该重发。**不排队**：队列的排空点只有压缩门开（`compaction_end`），退役对话永远等不到——排进去就是一句看不见的承诺（上一版文档说反了：它描述的 `gated` 留队是已删的宿主门的行为）。换绑窗口（旧 session 已 dispose、新 session 还没绑）里 `promptSession` 抛的 `SessionRetiredError` 同样落成 `missed`；也不去读僵尸 session 的 `isStreaming` 去 steer。
 - **宿主侧 SDK 补丁 `server/patch-extension-runner.ts`**（`resolve-global-sdk.ts` 预加载时注册 Node 加载钩子，**只改写内存中的源码**，与 `patch-bash-process.ts` / `patch-executable-lookup.ts` 同一做法）：`dist/core/extensions/runner.js` 的 `emitContext` / `emitToolCall` 先判 `staleMessage` 直接返回（不 clone；工具调用直接 `{ block: true }`，退役会话不执行工具，也不让审批/沙箱门槛被静默跳过），`dist/core/agent-session.js` 的 `dispose()` 顺手清 `_extensionRunnerRef.current`。上游自己修好后补丁自动转 `already`；结构认不出时打 `[extension-runner]` 告警而**不**假定已修复。
 - **宿主内联扩展统一 stale-safe**：`server/extension-guards.ts` 的 `staleSafe(handler, { onStale })` 是唯一入口——只吞 stale 一种错误，其它照旧抛给 SDK 的 `onError`。改请求的钩子（`context` / `before_agent_start` / `before_provider_request`）用缺省 `skip`；守卫钩子（`pi-webui-sandbox-final-gate` 的 `tool_call`）必须显式 `onStale: () => ({ block: true })` 保持 **fail-closed**。
 - **扩展报错按会话去重**：`makeExtensionErrorReporter` **先判重再写日志**——计数表挂在会话上（`extensionErrorCounts`，跨 `bindSession` / reload 不重置，`removeConversation` 时清），同一「扩展 · 钩子 · 报错」首次带栈一条，之后每跨一个数量级补一条不带栈的计数行（`extensionErrorLogPlan`），键数超过 `EXTENSION_ERROR_KEY_CAP` 就重置计数防无界增长；界面通知仍只报一次。日志行数由 O(轮次) 降为 O(log n)。
@@ -203,7 +207,7 @@
 
 ## 多对话并发
 
-- **引擎契约单源 `packages/keel/src/engine-service.ts`**：`EngineService`（谁能接客户端）与 `DispatchSession`（一个会话能干什么）、`TerminalManagerLike` 只在这里声明。五个引擎（pi / dsh / claude / codex / durable）都显式 `implements EngineService`，服务模块不得再从 `server/index.ts` 取这些类型（入口是装配代码，被当类型库 import 就是一条「服务 → 入口」的回边）。守卫：`tests/unit/engine-service-single-source.test.ts`。
+- **引擎契约单源 `server/core/runtime/engine-service.ts`**：`EngineService`（谁能接客户端）与 `DispatchSession`（一个会话能干什么）、`TerminalManagerLike` 只在这里声明。五个引擎（pi / dsh / claude / codex / durable）都显式 `implements EngineService`，服务模块不得再从 `server/index.ts` 取这些类型（入口是装配代码，被当类型库 import 就是一条「服务 → 入口」的回边）。守卫：`tests/unit/engine-service-single-source.test.ts`。
 - 每客户端 `convs: Map<convId, Conversation>`，**每个对话一个独立 `AgentSessionRuntime`**：`new_chat` 新建 runtime + 新 session 文件（旧对话继续在后台跑，不中断）；`switch_conversation` 只换 `activeId`（不碰其他 runtime）；`runtime`/`session` 访问器指向当前活动对话。**对话按项目归属**：`conv.cwd` 即所属项目，每个项目各自的活动对话互不干扰。
 - **`set_cwd` 不再重建当前对话**——改为切到目标项目自己的对话（该项目最近活动的那个；没有则新建一个并恢复该项目最近的持久会话）。
 - **工作区命令必须串行（#872）**：`cs.cwd`、活动对话、runtime 绑定是同一组可变状态，而改它们的命令（`set_cwd` / `new_chat` / `new_cli_chat` / `switch_session` / `switch_conversation` / `fork_session` / `rollback_session` / `make_dir(setAsCwd)` / 沙盒切换）都是异步重活（stat、恢复最近会话、挂载 runtime、复制沙盒）。ws 消息逐条派发，上一条还在 await，下一条已经在跑 —— 「先切项目再新建对话」抢跑时 `newChat()` 读到的还是旧 cwd，新对话就落进上一个项目（左栏里像「消失」了）。
@@ -221,15 +225,15 @@
   - 关闭父对话连带提示：`dismiss_conversation` 带 `withFinishedSubagents=true` 时连带关闭该对话下已结束的子代理（传递后代，与批量口径一致；active 的跳过）——只关不运行的：运行中的后代不受影响，关完后若还有后代剩下父级暂留并提示；只有运行中的后代时拒绝。不传 flag + 存在已结束子代理后代时拒绝并提示。前端：父行有子代理后代时 ✕ 点一次展开两个选项——「仅关已结束（{n}）」（= 按行批量 `dismiss_finished_subagents`，父级保留）/「强行全关」（`force=true`，见下）。
   - 强行关闭 `force=true`：中止自身运行（如在跑，`interruptRun`）+ 中止全部子代理后代（运行中的也停，`stopSubagent`）再整体移出；终端/审查/后台唤醒等保留态一并放行。active 对话也可关闭（`vacateActive`：优先切到其他已列出对话，否则新建一个再移）。DSH 引擎无子代理：force 只放行 active/终端限制，运行中仍拒绝，请先停止对话。前端：所有行（含选中/运行中）都显示 ✕；无子代理的运行中行两段确认强行关闭（`dismissStreamingConfirm`）；行右键菜单同样有两个选项（`forceDismissConversation` 两段确认）。
 - **跨客户端「另一处」行（issue #145 / #291）**：`listExternalRunning(excludeClientId)` 把别的 `ClientSession` 里仍持有的对话下发给左栏（只读感知 + 手动过户入口，`owner`/`convId` 定位目标）。**断连残骸**（最后一个浏览器断开、`sinkCount()===0`）的行在宽限期内仍下发并标 `ownerOffline`（前端「离线」徽标），过期后消失 —— 宽限期 `KEEL_OFFLINE_ROWS_TTL_MS`（默认 30 分钟；`0`/`off` = 不下发 = 旧口径）。为什么需要它：手机端「run 途中关页面 → run 在服务端继续跑完」之后，换设备打开网页既看不到行也没法过户（#291 跳过了 sinkCount=0 的残骸），只能去历史对话里开 —— 而残留 runtime 仍持有那份转录，历史里开等于给同一份 JSONL 造第二个 writer。宽限期的到期时刻取「断开时刻」与「最后一次活动」的较晚者（断开后还在跑的后台任务不吃 TTL，每有流式变化就重排），到期由 `armOfflineRowExpiry` 定时器推一次让行消失（回调只推不重排，避免 1s 轮询）。回归：`tests/offline-takeover-test.mjs`、`tests/elsewhere-lifecycle-test.mjs`、`tests/unit/elsewhere-dedup.test.ts`。
-  - **空白新对话不进「另一处」／不算可认领的孤儿**（单源 `packages/keel/src/app/conversation-content.ts`）：判据是**真实消息条数**，不是 `sessionFile` —— 开会话那一刻（`SessionManager.create`）就定下了预定的转录路径，`model_change` / `thinking_level_change` 立刻落盘，于是**一条消息都没有的空白新对话也带着 `sessionFile`**。拿它当「有内容」，每关掉一个页面（测试标签页、AI 浏览器页、手机上随手开的页）就留一行「另一处 · 新对话 · 离线」的幽灵行（宽限期内一直都在），孤儿认领还会把空壳抢回来并弹一句假的「已恢复你关闭浏览器前的工作会话」。现在：会话**接上了**就只看消息条数（`openedMessageCount`，与左栏本地行 `inRunningList` 同口径），没接上才退回转录路径（落过盘的历史对话不当空白）；默认标题的单源是 `conversation-rows.ts` 的 `isDefaultConversationTitle`（universal 席位的 `isDefaultTitle` 也读它）。回归：`tests/unit/core-app-engine-elsewhere.test.ts`。
+  - **空白新对话不进「另一处」／不算可认领的孤儿**（单源 `server/core/runtime/app/conversation-content.ts`）：判据是**真实消息条数**，不是 `sessionFile` —— 开会话那一刻（`SessionManager.create`）就定下了预定的转录路径，`model_change` / `thinking_level_change` 立刻落盘，于是**一条消息都没有的空白新对话也带着 `sessionFile`**。拿它当「有内容」，每关掉一个页面（测试标签页、AI 浏览器页、手机上随手开的页）就留一行「另一处 · 新对话 · 离线」的幽灵行（宽限期内一直都在），孤儿认领还会把空壳抢回来并弹一句假的「已恢复你关闭浏览器前的工作会话」。现在：会话**接上了**就只看消息条数（`openedMessageCount`，与左栏本地行 `inRunningList` 同口径），没接上才退回转录路径（落过盘的历史对话不当空白）；默认标题的单源是 `conversation-rows.ts` 的 `isDefaultConversationTitle`（universal 席位的 `isDefaultTitle` 也读它）。回归：`tests/unit/core-app-engine-elsewhere.test.ts`。
 - **无人值守持有方的子代理行也要透出**：定时任务（`scheduler:<id>`）、插件（`plugin:<id>:<acct>`）、设备任务这些持有方没人给它开浏览器，它的**内存子代理**（`conv.isSubagent`，即 `persist=false`）如果只走自己的对话列表就永远看不见 —— 侧栏里只能看到父行，定时任务里跑的子代理彻底没有落脚点。所以 `streamingSummariesAll()` 对 `isUnattendedClientId()`（伪客户端 + 设备任务）不再跳过子代理，行上带 `isSubagent` + `parentId`（同持有方父会话 id）；`listExternalRunning` 只在父行也在同一批里时才下发，否则客户端会把子代理当根行顶到列表顶部（`LeftPanel` 另有同一道孤儿过滤，作为父行被本地去重挡掉时的兜底）。子代理行一律**只读**打开（`open_shared_conversation { readOnly: true }`，服务端本来也只允许只读共享子代理），✕ 走 `daemon.dismissConversation` 的 `conv.isSubagent` 分支只收这一行，绝不因一行子代理拆掉整个定时任务持有方。回归：`tests/unit/elsewhere-dedup.test.ts`。
 - **定时任务的对话随时可查看（直接打开，不走「另一处」）**：定时任务有两种落地方式 —— 绑了 `conversationId`/`sessionFile` 的唤醒原对话（报告就落在那个对话里），没绑的无头执行走伪持有方 `scheduler:<taskId>`。后者的对话**不喂进侧栏「另一处」**（跑完就断流，不会常驻一行），而是当普通对话直接打开：每次运行的记录存 `sessionFile`（`SchedulerRunRecord.sessionFile`，`chatFromScheduler` 用「此刻的对话」取文件，避免跑完/被接手后 id 过期），面板的「上次运行 / 历史」上有「查看对话」，发 `open_scheduled_conversation { taskId, conversationId?, sessionFile? }`；服务端只认该任务运行记录里真记过的文件，然后走普通 `switch_session` 打开（不是只读共享）。`switchSession` 对 `scheduler:` 持有方改为**放手后再开**（`releaseScheduledConversation` 关掉后台那条 runtime，避免两个 writer 抢同一份转录），这一轮还在跑则明确拒绝并提示等结束。代价：打开即接手，后台下一次触发会开一条新会话（不再写回已归用户的那份）。回归：`tests/unit/scheduler-tasks.test.ts`、`tests/unit/scheduler-panel.test.ts`、`tests/unit/elsewhere-pseudo.test.ts`。
 - **跨客户端操作按「持有者引擎」路由（跨引擎过户）**：一次浏览器连接会**同时挂多台引擎**（broker 合并列表，每台一份席位），所以「谁持有这个 clientId」通常有好几个答案——真正的判据是**谁握着这条对话**（`EngineService.holdsConversation`：pi 看 `ClientRuntime.registry`，universal / durable 看席位会话表）。过户 / 看别处问卷 / 跨页作答 / 跳到问卷都按这个持有者路由，失败给出 `ok` / `no-owner` / `unsupported` / `target-detached` 四类可分辨结论（`server/engine-owner-route.ts`），不再按「目标页当前的活动引擎」找来源。老口径的后果：来源在 pi、目标页切到 claude 时在 claude 的 runtime 表里查不到，**静默什么都不做**（点「过户」没反应）；反过来则误报「对方会话已不存在」。搬成功后目标页要**跟着切到持有者引擎**（`engineFollowerHooks` → `switchActiveEngine` 重出快照），否则对话落在后台引擎里、主聊天区还停在原来那台；`takeOverConversation` 因此返回「是否真的搬过去了」，回滚/失败不切引擎。回归：`tests/unit/engine-owner-route.test.ts`。
 - **universal / durable 的席位级「另一处」与过户（`server/universal/seat-takeover.ts`）**：这两类引擎没有 kernel 的 `ClientRuntime` 注册表，会话是「每客户端一个 `UniversalSession` 席位 + 一份共享会话存储」，于是同一引擎里两个页面互相看不见、也没法交接。现在：①「另一处」行 = **别的席位的当前对话 / 正在跑 / 挂着问卷**那些（只是从共享存储惰性载入的历史副本不算握着，否则每个页面都会长出一堆幻影行）；②过户 = **先放手再接手**（原席位 `dismissConversation` 只丢内存、保留落盘 → 目标席位 `adoptHeldConversation` 从同一份存储读回来），任何一刻只有一个 writer，接不回来就原路退回原席位；正在跑的一律拒绝（活回合的闭包挂在原席位的输出口上），子代理 / 跨项目也给可操作的拒绝；③**新席位开局不许默默落进别的页面正在用的那条会话**（`isHeldElsewhere`）——共享存储里最新那条常常正被别人写着，直接落上去就是两个 writer，有没人用的才落它，全被占着就开一条空对话。回归：`tests/unit/seat-takeover.test.ts`。
 - **只读共享视图没有实现，`open_shared_conversation` 降级为「接手打开」**：`openSharedConversation` / `sharedConversationTarget` / `resolveSharedQuestion` 这些协议位从老 `agent-service` 下线后就没有任何引擎实现过，前端（手机通知、问卷、审批「查看」、子代理行、插件 `sessions.open`）却一直发这条消息，点下去只会得到「共享对话不可用」。现在前端一律走 `take_over_conversation`（子代理行发父对话，随父一起搬；定时任务行走 `open_scheduled_conversation`），服务端对残余的 `open_shared_conversation` 也按同一套持有者路由**接手打开**：`readOnly` 请求会先回一条「只读视图暂未提供，已改为由本页接手」的提示，拥有者不在任何页面上（原生 CLI / 远端设备）则明确说明去原窗口看。
 - **过户是事务性的（#556）**：`take_over_conversation` 分两步（源会话 `detachTakeoverConversations` 摘除 → 目标会话 `insertTakeoverConvs` 接入），中间那一瞬间对话两头都不挂 —— 只要第二步报错，runtime 还在跑但任何列表都不包含它（「幽灵会话」，刷新页面无敕，只有重启服务才能靠落盘会话恢复）。现在接入失败就把整包原样搬回源会话（`returnTakeoverPayload`：先 `reclaimTakeoverConvs` 摘掉已部分插入的残留，再用同一套 insert 接线接回源页面并切回 active），两边都收到诚实的回执；二次失败时宁可留在目标页面（接入方已给主对话置 `listed`）也不落到无人持有的空档。回归：`tests/unit/takeover-rollback.test.ts`（测试专用故障注入 `KEEL_TEST_TAKEOVER_FAIL_INSERT`：插入阶段失败必须原样退回来源，且只搬回「真插进去过」的那些）。
-- **转录所有权只有 `TranscriptClaims` 一个判据（#1118）**：一个规范化 `sessionFile` 在同一引擎里只允许一个持有者，单源在 `packages/keel/src/app/transcript-claims.ts`；`SessionRegistry.ensure` 打开前 claim、空白对话落盘后补登记、`close/closeAll` 释放、`transferFrom` 随会话过户一起转移。`findSessionOwner` 先查 claim 表再退回运行时扫描（旧会话兼容）。**过户失败必须 fail-closed**：仍被持有就禁止回落 `openTarget()`，否则同一份 JSONL 会出两个 writer；`switch_conversation` 找不到目标必须回 `transition_progress(error)`，不能靠客户端 20s 兜底。回归：`tests/unit/transcript-claims.test.ts`、`tests/unit/core-domain-sessions-open-inflight.test.ts`、`tests/unit/core-app-session-registry.test.ts`。
-- **每项目驻留对话上限与 LRU 收起**：新建、恢复历史、重绑及切换会话共用 `getMaxOpenConversations()`（默认 `12`，可用 `KEEL_MAX_OPEN_CONVERSATIONS` 覆盖为正整数，非法/`0`/负数回落默认值；单源在 `packages/keel/src/domains/sessions/slots.ts`）。按项目统计自动管理的驻留对话（跳过钉住对话、`isSubagent` 轻量子代理、临时对话与已退役对话）；超限时按 `lastActiveAt` 从旧到新自动收起空闲对话（跳过当前活动对话、钉住、流式/压缩/待投递、阻塞终端、存活子代、2 分钟冷却期内、后台任务/唤醒订阅，且尊重 `retainFinishedConversations`），仍满员则拒绝新建或切换。它用于资源控制，不代表正在执行的任务数。
+- **转录所有权只有 `TranscriptClaims` 一个判据（#1118）**：一个规范化 `sessionFile` 在同一引擎里只允许一个持有者，单源在 `server/core/runtime/app/transcript-claims.ts`；`SessionRegistry.ensure` 打开前 claim、空白对话落盘后补登记、`close/closeAll` 释放、`transferFrom` 随会话过户一起转移。`findSessionOwner` 先查 claim 表再退回运行时扫描（旧会话兼容）。**过户失败必须 fail-closed**：仍被持有就禁止回落 `openTarget()`，否则同一份 JSONL 会出两个 writer；`switch_conversation` 找不到目标必须回 `transition_progress(error)`，不能靠客户端 20s 兜底。回归：`tests/unit/transcript-claims.test.ts`、`tests/unit/core-domain-sessions-open-inflight.test.ts`、`tests/unit/core-app-session-registry.test.ts`。
+- **每项目驻留对话上限与 LRU 收起**：新建、恢复历史、重绑及切换会话共用 `getMaxOpenConversations()`（默认 `12`，可用 `KEEL_MAX_OPEN_CONVERSATIONS` 覆盖为正整数，非法/`0`/负数回落默认值；单源在 `server/core/runtime/domains/sessions/slots.ts`）。按项目统计自动管理的驻留对话（跳过钉住对话、`isSubagent` 轻量子代理、临时对话与已退役对话）；超限时按 `lastActiveAt` 从旧到新自动收起空闲对话（跳过当前活动对话、钉住、流式/压缩/待投递、阻塞终端、存活子代、2 分钟冷却期内、后台任务/唤醒订阅，且尊重 `retainFinishedConversations`），仍满员则拒绝新建或切换。它用于资源控制，不代表正在执行的任务数。
 - 所有对话共享**一个 ModelRuntime**（首个对话创建时播种，`makeRuntimeFactory` 传入复用）——顶栏换模型对全部对话生效。**消息序列化缓存（msgIds/uiMessageCache/签名）按对话隔离**：两个对话可能产生相同的 (role, timestamp) 键，共享会串号。
 - **项目切换记住 {模型, key} + 全局默认模型**：`client-state` 持久化 `projectModels`（cwd→"provider/id"）与 `projectProviderKeys`（cwd→provider→keyName）。**选模型即刻保存**（`setModel` → `rememberProjectModel`，不等一次问答——SDK 只有存在 assistant 消息后才把 `model_change` 落盘，否则新对话选完模型就切走会丢）；**切换项目/会话时恢复**（`restoreProjectModelForCwd` + `restoreProjectProviderKeysForCwd` 于 set_cwd / switch_conversation / switch_session / ClientSession.create），新对话也会套上该项目上次的 {模型, key}。模型/密钥被删时恢复静默跳过。**全局默认**（`defaultModel` + `defaultProviderKeys`，存 `__settings__` 全局键、全客户端共享）：模型下拉底部「☆ 设为全局默认」把当前模型（含当时 key）记成全局默认，行上 ★ 标记；无项目记忆的新项目回落到它（`set_default_model` / `clear_default_model` / `default_model` 推送，attach 即推；pi / DSH / 通用引擎各自按引擎键存，共用同一套菜单按钮）。菜单的 `defaultModel` **三态别混**：`undefined` = 这本菜单不管默认模型（Bot 模型 / 目标评审模型，不画 ☆）、`null` = 还没有默认（仍要画 ☆ 否则第一台默认永远设不上；`ChatInput.defaultModel` 是必填，禁写成 `?? undefined`）、字符串 = 当前默认。设/清除只走一个出口 `toggleModelDefault()`（`UniversalModelPicker.tsx`），回归：`tests/unit/universal-model-picker.test.ts`。回落链：项目记忆 > 全局默认 > SDK 默认；key 同理（`restoreKeyForModel` 先项目 pin 再全局 pin）。删 key 时全局引用同步改指（`repointDeletedKeyInDefault`）。回归：`tests/unit/default-model.test.ts`。
 - `snapshot` 带 `conversationId`；`conversations`（ServerMessage）推**全部项目已入列的对话 + 当前对话（有内容后，见 `shownInRunningList`）**（前端按 `cwd` 分组显示，当前项目不显示组标题）+ `activeId`（activeId 只在还是个空白对话时才不出现在列表里）；`switch_conversation`（ClientMessage）**可跨项目切换**——切到其他项目的对话时同步切换工作区，补齐 `set_cwd` 的副作用（文件树/会话历史/项目顺序/命令目录/onCwdChanged 钩子）。

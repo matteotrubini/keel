@@ -1,6 +1,6 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { MEMORY_TOOL_NAME } from "../../packages/keel/src/tool-names.js";
+import { MEMORY_TOOL_NAME } from "../core/runtime/tool-names.js";
 import type { MemoryService } from "./service.js";
 import type { MemoryCaller, MemorySearchHit, MemorySearchMode, MemoryWriteMode } from "./types.js";
 

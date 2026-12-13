@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UiBridgeCallResult } from "../../packages/keel/src/contracts/ui-bridge.js";
+import type { UiBridgeCallResult } from "../../server/core/runtime/contracts/ui-bridge.js";
 import { bridgeHarness, frames } from "../helpers/ui-bridge.js";
 
 /** 三类必测：①回包兑现 ②会话归属不对 ③超时 / 断开清理不留 Promise。 */

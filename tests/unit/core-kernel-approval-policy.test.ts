@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { SnapshotConversationView, SnapshotEnvView } from "../../packages/keel/src/contracts/snapshot-view.js";
-import { buildSnapshotState } from "../../packages/keel/src/domains/snapshots/index.js";
-import { Conversation, type ConversationInit } from "../../packages/keel/src/kernel/conversation/index.js";
-import type { UiApprovalCategory } from "../../packages/keel/src/protocol.js";
+import type { SnapshotConversationView, SnapshotEnvView } from "../../server/core/runtime/contracts/snapshot-view.js";
+import { buildSnapshotState } from "../../server/core/runtime/domains/snapshots/index.js";
+import { Conversation, type ConversationInit } from "../../server/core/runtime/kernel/conversation/index.js";
+import type { UiApprovalCategory } from "../../server/core/runtime/protocol.js";
 
 const SHELL: UiApprovalCategory = { id: "shell", label: "命令行", labelEn: "Shell" };
 const WRITE: UiApprovalCategory = { id: "write", label: "写文件", labelEn: "Write" };

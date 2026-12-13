@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCoreSlashCommands } from "../../server/core-commands-adapter.js";
 import { SlashCommandsService } from "../../server/slash-commands.js";
-import { feedTurn } from "../../packages/keel/src/domains/turns/feed.js";
-import { guardSession, retireSession, SessionRetiredError } from "../../packages/keel/src/session-turns.js";
+import { feedTurn } from "../../server/core/runtime/domains/turns/feed.js";
+import { guardSession, retireSession, SessionRetiredError } from "../../server/core/runtime/session-turns.js";
 
 function makeSession(commandName = "extension-echo") {
 	const prompt = vi.fn(async (_text: string, _options?: unknown) => {});

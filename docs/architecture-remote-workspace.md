@@ -14,13 +14,13 @@
 
 ## 事实源
 
-| 关注点                                                                                                                                      | 文件                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 桥接实现（`createRemoteSdkOperations`：给 SDK 的 read/write/edit/ls/find ops，`grepExecute`，终端与命令）                                   | `server/remote-ssh-service.ts` ★                                                       |
-| 本地会话目录 ↔ `ssh://…` URI 的映射与还原（`resolveWorkspaceSessionDir` / `mapResolvedPathToRemote` / `restoreWorkspaceUriFromSessionDir`） | `server/remote-ssh-service.ts` ★                                                       |
-| 图片判定（`imageMimeOfExt` / `sniffImageMime`）与嗅探字节数（`IMAGE_SNIFF_BYTES`）                                                          | `server/text-sniff.ts` ★                                                               |
-| ops 注入口（把 `remoteOps.*` 传给 `create*ToolDefinition`）                                                                                 | `server/read-tool.ts` · `packages/keel/src/tool-guards.ts` · `server/agent-service.ts` |
-| 契约锚点守卫                                                                                                                                | `tests/unit/remote-ops-contract.test.ts` · `tests/unit/remote-workspace.test.ts`       |
+| 关注点                                                                                                                                      | 文件                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 桥接实现（`createRemoteSdkOperations`：给 SDK 的 read/write/edit/ls/find ops，`grepExecute`，终端与命令）                                   | `server/remote-ssh-service.ts` ★                                                         |
+| 本地会话目录 ↔ `ssh://…` URI 的映射与还原（`resolveWorkspaceSessionDir` / `mapResolvedPathToRemote` / `restoreWorkspaceUriFromSessionDir`） | `server/remote-ssh-service.ts` ★                                                         |
+| 图片判定（`imageMimeOfExt` / `sniffImageMime`）与嗅探字节数（`IMAGE_SNIFF_BYTES`）                                                          | `server/text-sniff.ts` ★                                                                 |
+| ops 注入口（把 `remoteOps.*` 传给 `create*ToolDefinition`）                                                                                 | `server/read-tool.ts` · `server/core/runtime/tool-guards.ts` · `server/agent-service.ts` |
+| 契约锚点守卫                                                                                                                                | `tests/unit/remote-ops-contract.test.ts` · `tests/unit/remote-workspace.test.ts`         |
 
 ## 为什么需要桥接层
 
@@ -48,7 +48,7 @@ SDK 的每个文件工具都把文件系统操作收成一个可注入的 ops �
 `GrepOperations`，而后者唯一的可选成员 `readFile` 已被上游标为 deprecated。
 
 **镜像不是必须的**：能「拿 SDK 默认实现打底、只覆盖原语」就别整组手写——`bash` 就是这么做的
-（`packages/keel/src/adapters/tools/guarded.ts` 用 `createLocalBashOperations()` 打底，只覆盖 `exec`，SDK 新增成员自动继承）。
+（`server/core/runtime/adapters/tools/guarded.ts` 用 `createLocalBashOperations()` 打底，只覆盖 `exec`，SDK 新增成员自动继承）。
 `read`/`write`/`edit`/`ls`/`find` 没有对应的导出原语，才只能整组手写 + 锚点兜底；哪天上游导出了
 「由 `{stat, read, readdir}` 端口生成 ops」的适配器，桥接层应当换成那一套。
 

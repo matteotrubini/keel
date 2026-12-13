@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/attachment-store.js";
+export * from "./core/runtime/attachment-store.js";

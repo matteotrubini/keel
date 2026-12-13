@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { createGuardedBuiltinTools } from "../../packages/keel/src/adapters/tools/guarded.js";
+import { createGuardedBuiltinTools } from "../../server/core/runtime/adapters/tools/guarded.js";
 import {
 	DEFAULT_BASH_TIMEOUT_SEC,
 	MAX_BACKGROUND_TIMEOUT_SEC,
@@ -120,7 +120,7 @@ describe("bash 工具真的用到默认超时（生产路径 = guarded）", () =
 	}, 20_000);
 
 	it("两条执行路径都过同一处归一（guarded bash / 持久终端）", () => {
-		for (const file of ["packages/keel/src/adapters/tools/guarded.ts", "server/terminals.ts"]) {
+		for (const file of ["server/core/runtime/adapters/tools/guarded.ts", "server/terminals.ts"]) {
 			expect(readFileSync(join(root, file), "utf8"), file).toContain("withDefaultBashTimeout(");
 		}
 	});

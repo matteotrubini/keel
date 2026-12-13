@@ -6,7 +6,7 @@ import { UniversalSession } from "../../server/universal/universal-session.js";
 import type { UniversalConversation } from "../../server/universal/universal-types.js";
 import { UniversalSessionStore } from "../../server/universal/session-store.js";
 import type { ServerMessage } from "../../server/protocol.js";
-import { danglingToolResultText } from "../../packages/keel/src/dangling-tools.js";
+import { danglingToolResultText } from "../../server/core/runtime/dangling-tools.js";
 
 /**
  * issue #1113：外部引擎（universal/ACP）的回合被 stop / 驱动报错 / ACP 超时打断后，

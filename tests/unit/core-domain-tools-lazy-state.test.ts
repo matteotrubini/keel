@@ -6,7 +6,7 @@ import {
 	lazyOnDemandOf,
 	loadedLazyToolsOf,
 	markLazyToolsLoaded,
-} from "../../packages/keel/src/domains/tools/index.js";
+} from "../../server/core/runtime/domains/tools/index.js";
 
 /**
  * 目录段口径（老实现 `promptToolCatalog()` 同一语义）：目录 = 名单工具（含已加载、不重复列常驻），

@@ -17,7 +17,7 @@
 | `UniversalSession` 职责过载，需要瘦身                                  | **成立**                                             | 5813 行 / 267 个成员（见 §二）                                                                     |
 | 拆出 `Meter` / `Persistence` / `PluginBridge` / `ApprovalMcp` 四个插件 | **否决**：四者都已是单源文件，再包一层只是间接层净增 | `turn-cost.ts` · `session-store.ts` · `plugin-run-timing.ts` · `internal-mcp.ts` / `engine-mcp.ts` |
 | 三层作用域树 `Seat → Conversation → Turn`                              | **降级**：只在子代理域成立                           | 真资源定时器仅 3 个，各有对称 `clearTimeout`                                                       |
-| 把 `keel-engine/src/kernel/` 抽到 `packages/keel/`                     | **否决**：今天就能直接用，且搬迁会制造三重冲突       | §四.2                                                                                              |
+| 把 `keel-engine/src/kernel/` 抽到 `server/core/runtime/`               | **否决**：今天就能直接用，且搬迁会制造三重冲突       | §四.2                                                                                              |
 | `bail("turn:before_prompt")` 承载投递门禁                              | **否决**：与 `delivery-gate-single-source` 红线冲突  | §四.3                                                                                              |
 | 网关 `plugins` 去重契约测试（原 Phase 4）                              | **移出本文**：前提已修复，与本次重构无关             | `server/index.ts:3569` 已按 `epoch:payload` 摘要去重                                               |
 
@@ -51,15 +51,15 @@ grep -n "setTimeout\|setInterval" server/universal/universal-session.ts   # 9 �
 
 **已存在的单源文件**（说明「横切关注点」并不缺抽象）：
 
-| 关注点          | 单源                                                                                                                                | 行数            |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 成本口径        | `server/universal/turn-cost.ts`                                                                                                     | 52              |
-| 增量落盘        | `server/universal/session-store.ts`                                                                                                 | 216             |
-| 内部 MCP / 审批 | `server/universal/internal-mcp.ts` · `engine-mcp.ts`                                                                                | 219 / 159       |
-| 投递模式判定    | `server/universal/live-delivery.ts`（`planLiveDelivery` 纯函数）                                                                    | 59              |
-| 席位 / 过户     | `server/universal/engine-seat-service.ts` · `seat-takeover.ts`                                                                      | 349 / 205       |
-| 插件轮计时      | `packages/keel/src/plugin-run-timing.ts`（全仓 2 处使用，已单源）                                                                   | —               |
-| 子代理域        | `packages/keel/src/domains/subagents/{host,registry}.ts` · `app/subagent-runtime.ts` · `subagent-notices.ts` · `subagent-settle.ts` | 221 / 283 / 541 |
+| 关注点          | 单源                                                                                                                                  | 行数            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 成本口径        | `server/universal/turn-cost.ts`                                                                                                       | 52              |
+| 增量落盘        | `server/universal/session-store.ts`                                                                                                   | 216             |
+| 内部 MCP / 审批 | `server/universal/internal-mcp.ts` · `engine-mcp.ts`                                                                                  | 219 / 159       |
+| 投递模式判定    | `server/universal/live-delivery.ts`（`planLiveDelivery` 纯函数）                                                                      | 59              |
+| 席位 / 过户     | `server/universal/engine-seat-service.ts` · `seat-takeover.ts`                                                                        | 349 / 205       |
+| 插件轮计时      | `server/core/runtime/plugin-run-timing.ts`（全仓 2 处使用，已单源）                                                                   | —               |
+| 子代理域        | `server/core/runtime/domains/subagents/{host,registry}.ts` · `app/subagent-runtime.ts` · `subagent-notices.ts` · `subagent-settle.ts` | 221 / 283 / 541 |
 
 ---
 
@@ -68,7 +68,7 @@ grep -n "setTimeout\|setInterval" server/universal/universal-session.ts   # 9 �
 ### 3.1 子代理域：965 行寄居 + 位置参数座子静默丢参数
 
 `UniversalSession` 承担了子代理的**全部 ACP 运行态**（派发、转录接入、结算等待、停止、交接），但共享域
-`packages/keel/src/domains/subagents/host.ts` 早已经给出对象契约 `SubagentSpawnSpec`，其注释就是在骂这串位置参数：
+`server/core/runtime/domains/subagents/host.ts` 早已经给出对象契约 `SubagentSpawnSpec`，其注释就是在骂这串位置参数：
 
 ```ts
 /** 老宿主那串位置参数在这里合成一个对象：漏传任何一项（persist / thinking / isolation / extra）都是静默丢行为。 */
@@ -116,18 +116,18 @@ export interface SubagentSpawnSpec { … }
 引用的上帝插件」，行数不减反增，且 `dispose` 顺序变成新的隐式契约。**何时可重启**：派发器成员降到 ~120 且
 状态按域真正分离之后，才谈得上插件化。
 
-### 4.2 把 `keel-engine/src/kernel/` 搬进 `packages/keel/src/kernel/`
+### 4.2 把 `keel-engine/src/kernel/` 搬进 `server/core/runtime/kernel/`
 
 三重冲突，且**根本不需要搬**：
 
 1. **今天就能用**：`server/keel-engine/keel-driver.ts:25` 已从 `../../keel-engine/src/index.js` 导入 `PluginHost`，`tsconfig.server.json:18` 也已把 `keel-engine/src` 纳入编译。
-2. **命名撞车**：`packages/keel/src/kernel/` 已被「对话内核」占用（`conversation/{conversation,phase,queues,registry}.ts`），语义完全不同。
-3. **产物与依赖方向**：`packages/keel` 是发布包 `@earendil-works/keel`（`package.json` → `files: ["src"]`），搬进去等于改 npm 产物 API 面，并让 `keel-engine` 反向依赖发布 SDK，破坏 [`architecture-keel-engine.md`](architecture-keel-engine.md) 的 `L4→L3→L2→L1` 单向规则。
+2. **命名撞车**：`server/core/runtime/kernel/` 已被「对话内核」占用（`conversation/{conversation,phase,queues,registry}.ts`），语义完全不同。
+3. **产物与依赖方向**：`server/core/runtime` 是发布包 `@earendil-works/keel`（`package.json` → `files: ["src"]`），搬进去等于改 npm 产物 API 面，并让 `keel-engine` 反向依赖发布 SDK，破坏 [`architecture-keel-engine.md`](architecture-keel-engine.md) 的 `L4→L3→L2→L1` 单向规则。
 
 ### 4.3 用 `bail("turn:before_prompt")` 承载入站投递门禁
 
-与红线 **`delivery-gate-single-source`** 直接冲突：「现在能不能投递」只能由 `server/conversation-delivery.ts`
-的 `deliveryMode()` 判定（守卫 `tests/unit/delivery-gate-single-source.test.ts`）。事件短路会把「唯一判定」
+与红线 **`delivery-gate-single-source`** 直接冲突：「现在能不能投递」只能由 `server/core/runtime/domains/turns/gate.ts`
+的 `turnGateOf()` 判定（守卫 `tests/unit/delivery-gate-single-source.test.ts`）。事件短路会把「唯一判定」
 变成「多监听器首答即短路」，正是该红线要防的形态。**能力协商**可以走事件，**许可判定**不能。
 
 ### 4.4 用 `emit` / `waterfall` 事件地图替代纯函数规划器
@@ -165,7 +165,7 @@ Cordis 原语（`fork` / `dispose`）**只在子代理域引入一处**：每次
 - **做了什么**：
   - 新增 `server/universal/subagent-spawn-plan.ts`：`planSubagentSpawn`（纯函数判定：`notifyOnDone=manual` / `isolation=worktree` / 并发闸）、`resolveSubagentThinking`（按支持集收窄）、`subagentSpawnSpecOf`（**唯一**解包点，入参类型直接取 `Parameters<SubagentToolHost["spawnSubagent"]>`，契约改一位就类型报错）。
   - `UniversalSession`：`spawnSubagent(...)` 只剩转发；真正实现收成 `spawnHostSubagent(spec: UniversalSubagentSpawnSpec)`；`thinking` 在 `setModel` 之后、`sendPrompt` 之前落到驱动；`signal` 接 `stopSubagent`（只停这一条）。
-  - `clampThinkingLevelToSupported` 从派发器搬到 `packages/keel/src/thinking-levels.ts`（与档位词表同处）。
+  - `clampThinkingLevelToSupported` 从派发器搬到 `server/core/runtime/thinking-levels.ts`（与档位词表同处）。
   - 删掉两个空桩成员：`finalizeSubagentWorktree` / `markSubagentsConsumed`（缺席才会走到工具侧诚实的错误上）。
 - **口径**：`isolation=worktree` → 显式拒绝；`thinking` → 实现；`extra`（受限白名单）→ 接受但不强制（外部引擎无工具门，见 §八）。
 - **验收（已跑）**：`tests/unit/universal-subagent-spawn-contract.test.ts`（9 条）、`universal-subagents`、`universal-subagent-model`、`universal-stream-consistency`、`sandbox-engines` 全绿；`npm run typecheck` 零错误；**行数棘轮仍为 5813**（新增注释已等量抵消，没有借重构放水）。
@@ -182,7 +182,7 @@ Cordis 原语（`fork` / `dispose`）**只在子代理域引入一处**：每次
 | `removeAcpSubagentConversations`      | 5039–5059             | 21   |
 
 - **切法**：按「引擎自带子代理（只读镜像）」与「宿主派发子代理（自己的驱动 + 自己的回合）」分两个文件，别把两种机制塞进一个 `SubagentRuntime`。
-- **不变式**：结算收口仍只走 `packages/keel/src/app/subagent-settlement.ts`；完成通知仍只走 `packages/keel/src/subagent-notices.ts`（守卫 `subagent-notice-single-source.test.ts`）；派发器对外仍实现同名方法（转发）；Phase 1a 的 `subagent-spawn-plan.ts` 是这条边界的唯一入口，搬迁不许再长出第二个 spawn 入口。
+- **不变式**：结算收口仍只走 `server/core/runtime/app/subagent-settlement.ts`；完成通知仍只走 `server/core/runtime/subagent-notices.ts`（守卫 `subagent-notice-single-source.test.ts`）；派发器对外仍实现同名方法（转发）；Phase 1a 的 `subagent-spawn-plan.ts` 是这条边界的唯一入口，搬迁不许再长出第二个 spawn 入口。
 - **验收**：`npx vitest run tests/unit/universal-subagents.test.ts tests/unit/universal-agent.test.ts tests/unit/subagent-settlement.test.ts tests/unit/subagent-notices.test.ts tests/unit/subagent-notice-single-source.test.ts tests/unit/universal-subagent-spawn-contract.test.ts` 全绿；棘轮下调至新行数（目标 ≈ 5250）。
 - **回滚**：单 commit 逆向即可；无数据格式变更。
 
@@ -196,7 +196,7 @@ Cordis 原语（`fork` / `dispose`）**只在子代理域引入一处**：每次
 ### Phase 3：单轮编排纯函数化
 
 - **范围**：新增 `server/universal/turn-plan.ts`：`planTurnOpen`（压缩门 / 退役 / 只读视角 / 模型兼容回退 → 结论）、`planIngest`（附件组装 + 投递模式 → 副作用清单）；`prompt()` 只执行结论。
-- **不变式**：**门禁判定仍只由 `deliveryMode()` 出**（本阶段只消费，不产出）；喂轮仍只走 `packages/keel/src/session-turns.ts`；不新增 `isCompacting` 直读。
+- **不变式**：**门禁判定仍只由 `turnGateOf()` 出**（本阶段只消费，不产出）；喂轮仍只走 `server/core/runtime/session-turns.ts`；不新增 `isCompacting` 直读。
 - **验收**：新增 `tests/unit/turn-plan.test.ts`（纯函数，无 fake timer、无 IO）；`npx vitest run tests/unit/universal-steering.test.ts tests/unit/universal-stream-consistency.test.ts tests/unit/delivery-gate-single-source.test.ts tests/unit/session-turn-single-source.test.ts` 全绿；`prompt()` ≤ 120 行。
 - **回滚**：规划器与执行段可分别回退（执行段保持薄壳）。
 
@@ -258,7 +258,7 @@ Cordis 原语（`fork` / `dispose`）**只在子代理域引入一处**：每次
 
 ## 九、明确不做
 
-- 不把 `PluginHost` 搬进 `packages/keel`（§四.2）。
+- 不把 `PluginHost` 搬进 `server/core/runtime`（§四.2）。
 - 不把 `Meter` / `Persistence` / `PluginBridge` / `ApprovalMcp` 包成 `inject` 插件（§四.1）。
 - 不用事件短路承载投递门禁 / 许可判定（§四.3）。
 - 不为了瘦身去拆 `DispatchSession` 的薄转发（`listFiles` / `scmQuery` / 终端门面）：它们是协议面，不是复杂度。

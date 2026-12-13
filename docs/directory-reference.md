@@ -33,7 +33,7 @@ pi-web-ui/
 │   ├── hub-upgrade-release-test.mjs  # Hub 发布包升级验收（CI hub-upgrade.yml 在跑）
 │   └── scratch/                # 一次性调试脚本（gitignore，不入库）
 │                                # 旧的 tests/*-test.mjs + run-smoke.mjs 已整体移出仓库，留档在 D:\pi-web-ui-local\tests-legacy\
-├── scripts/check-protocol-sync.mjs  # 守护 packages/keel 协议真源、server/web 两层 type-only shim 与协议版本纪律
+├── scripts/check-protocol-sync.mjs  # 守护 server/core/runtime 协议真源、server/web 两层 type-only shim 与协议版本纪律
 ├── scripts/bench-remote-scan.mjs # SFTP 远程扫描基准（mock SSH 宽树：层级 × 每层目录数）
 ├── scripts/make-light-theme.mjs # 主题生成器（从 styles.css 的 :root 变量清单生成纯调色板）
 ├── scripts/build-desktop-runtime.mjs  # 双层模型 P1：打 core tar.zst + 写 runtime-<p>-<a>.json + ed25519 签名（--keygen 出密钥）
@@ -69,8 +69,12 @@ shared/
 
 ```
 server/
+├── core/                   # 独立模块区（原 packages/，已退役）：三棵自包含子树，可整体删除
+│   ├── contracts/          # 跨树薄契约：类型 + 文案，零 IO；引擎/前端/宿主都依赖它
+│   ├── conversation/       # 对话内核：端口与适配器、归档双表示、conformance kit（零宿主依赖）
+│   └── runtime/            # 产品运行时（原 packages/keel）：contracts ← kernel ← domains ← adapters ← app
 ├── index.ts                # 入口：express 静态 + /ws 端点、消息分发、心跳、优雅停机
-├── protocol.ts             # ★ 唯一事实源：wire 协议类型（client↔server 消息；画布那一大块在 packages/keel/src/protocol-canvas.ts，这里只 type-only 再导出）
+├── protocol.ts             # ★ 唯一事实源：wire 协议类型（client↔server 消息；画布那一大块在 server/core/runtime/protocol-canvas.ts，这里只 type-only 再导出）
 ├── protocol-version.ts     # wire 协议版本（新旧端互斥时顶掉旧 tab）
 ├── stt-service.ts          # ★ STT 引擎注册表：插件注册/注销、按引擎串行、音频与结果限额、取消
 ├── agent-service.ts        # 核心：ClientSession（每客户端一个会话组，可并行多个对话）+ AgentService
@@ -108,7 +112,7 @@ server/
 ├── tool-bridge-host.ts     # Universal 与 DSH 共用的 keel 宿主工具构造器（terminal、浏览器、present_files、skill、lsp、patch、schedule 等）
 ├── tool-approval.ts        # 人机协同拦截与改写执行（HITL：Edit & Run），门禁在 ClientSession.askApproval
 ├── approval-rules.ts       # ★ 审批规则库与匹配引擎（ApprovalRulesStore：<dataDir>/approval-rules.json，多工具/多字段/多模式规则；ask/deny/allow 三种动作；纯函数评估）
-├── compact-context-tool.ts # ★ 主动压缩上下文工具（compact_context）：模型自己写压缩正文（必填 summary，长度/分节门禁），回合后生效，不再另发摘要请求
+├── compact-context-tool.ts # ★ 主动压缩上下文工具（compact_context）：模型自己写压缩正文（必填 summary，长度/分节门禁），工具结果带 terminate → 本轮就地结束、立即压缩并自动续接，不再另发摘要请求
 ├── compaction-markers.ts   # 压缩 transcript 标记 + 修复（issue #235）
 ├── context-budget.ts       # 多级分层上下文预算裁剪（触发 LLM 全文摘要之前的梯度裁剪）
 ├── context-recovery.ts     # ★ 压缩后可寻址句柄：给 summary 追加 <context-recovery>（转录路径 + 折叠用户轮次逐字/行号），模型用 grep/read 定点回读原文
@@ -143,9 +147,9 @@ server/
 ├── load-tools-tool.ts      # 工具延迟加载入口（load_tools）：目录（名字 + 一行摘要）在系统提示词里，模型按需把参数 schema 拉进本对话
 ├── tool-prompts.ts         # bash / edit 工具模型可见文案（description/snippet/guidelines/参数 schema）的唯一事实源（多条执行路径共用）
 ├── subagents.ts            # 第一方子代理：唯一的 conversation 工具（spawn/get_result/steer/list/stop/templates/wait_all/handoff）+ 运行态快照
-├── subagent-notices.ts     # ★ 子代理完成通知单源（在 packages/keel/src）：渲染 / 400ms 合并 / 限速顺延有界 / 提交点在后 / shouldAutoNotify（pi 与通用引擎共用）
-├── subagent-settlement.ts   # ★ 子代理终态收口单源（在 packages/keel/src/app）：注册表幂等 → 账本首个终态胜出 → 一 run 一条通知；complete / 回合结束 / stop / 派发失败都走它
-├── delegation-brief.ts     # ★ 派单 brief 单源（在 packages/keel/src）：六段归一化 / 准入校验 / 提示词渲染，conversation 的 spawn 走 `brief` 参数
+├── subagent-notices.ts     # ★ 子代理完成通知单源（在 server/core/runtime）：渲染 / 400ms 合并 / 限速顺延有界 / 提交点在后 / shouldAutoNotify（pi 与通用引擎共用）
+├── subagent-settlement.ts   # ★ 子代理终态收口单源（在 server/core/runtime/app）：注册表幂等 → 账本首个终态胜出 → 一 run 一条通知；complete / 回合结束 / stop / 派发失败都走它
+├── delegation-brief.ts     # ★ 派单 brief 单源（在 server/core/runtime）：六段归一化 / 准入校验 / 提示词渲染，conversation 的 spawn 走 `brief` 参数
 ├── subagent-spawn-request.ts # ★ 一次 spawn 请求的归一化与准入（单发 / tasks[] 扇出共用；brief 只服务单发且必须点名模板）
 ├── subagent-templates.ts   # 子代理模板库（全局 <dataDir>/subagent-templates.json；白名单语义；可选模型/思考强度，空=跟随主对话；enabled=false 对 AI 不可见）
 ├── subagent-templates-hant.ts # 内置子代理模板的繁中（台湾用语）文案；zh-TW/zh-HK/zh-Hant 共用，仅作展示/取用视图，不回写库

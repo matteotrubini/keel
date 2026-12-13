@@ -7,6 +7,8 @@ export interface CompactionInput {
 	readonly transport: ModelTransport;
 	readonly signal: AbortSignal;
 	readonly customInstructions?: string;
+	/** 会话 id：压缩请求与主回合必须走同一个 provider 会话（OpenCode 路由头）。 */
+	readonly sessionId?: string;
 }
 
 export interface CompactionOutput {
@@ -129,6 +131,7 @@ export class DefaultCompactor implements Compactor {
 			messages: [{ role: "user", content: prompt, timestamp: Date.now() }],
 			tools: [],
 			signal: input.signal,
+			...(input.sessionId ? { sessionId: input.sessionId } : {}),
 		})) {
 			if (chunk.type === "text_delta") {
 				summary += chunk.delta;

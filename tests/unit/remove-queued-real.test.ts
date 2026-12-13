@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createConversationStateHandlers } from "../../packages/keel/src/domains/sessions/state.js";
-import { ConversationQueues } from "../../packages/keel/src/kernel/conversation/queues.js";
+import { createConversationStateHandlers } from "../../server/core/runtime/domains/sessions/state.js";
+import { ConversationQueues } from "../../server/core/runtime/kernel/conversation/queues.js";
 
 describe("撤回排队消息真的撤 SDK 队列（#1055）", () => {
 	it("sync 以 SDK 文本为准并保住旧条目 id", () => {

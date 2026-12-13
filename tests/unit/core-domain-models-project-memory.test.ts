@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ModelAdminPort, ModelMemoryPort } from "../../packages/keel/src/contracts/model-admin.js";
-import type { TurnCapableSession } from "../../packages/keel/src/contracts/session.js";
+import type { ModelAdminPort, ModelMemoryPort } from "../../server/core/runtime/contracts/model-admin.js";
+import type { TurnCapableSession } from "../../server/core/runtime/contracts/session.js";
 import {
 	createProjectMemory,
 	modelKeyOf,
 	parseModelId,
 	type ProjectMemory,
-} from "../../packages/keel/src/domains/models/project-memory.js";
+} from "../../server/core/runtime/domains/models/project-memory.js";
 
 const A = "/work/proj-a";
 const B = "/work/proj-b";

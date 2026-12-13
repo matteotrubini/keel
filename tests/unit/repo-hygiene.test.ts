@@ -53,7 +53,6 @@ const ROOT_ALLOWLIST = new Set([
 	"locales",
 	"mobile",
 	"native",
-	"packages",
 	"pipelines",
 	"plugin-registry",
 	"plugin-sdk",

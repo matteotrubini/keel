@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/composer-complete-settings.js";
+export * from "./core/runtime/composer-complete-settings.js";

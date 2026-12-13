@@ -9,7 +9,7 @@
 //     曾经聊天卡自己调单入口版本（只认插件快照 + XML 正文），keel 的 `details.job` 就漏成了原文。
 //
 // 全部纯函数、都不抛错 —— 认不出来就返回 `null` / 空数组，让原文照旧显示（别假装看懂了）。
-import { BG_TASK_NOTIFICATION_TYPE } from "../../packages/keel/src/protocol-background.js";
+import { BG_TASK_NOTIFICATION_TYPE } from "../../server/core/runtime/protocol-background.js";
 import type { BgTaskEntry } from "./bg-task-entry";
 import { normalizeBgTaskStatus } from "./bg-task-list";
 

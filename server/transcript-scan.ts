@@ -1,1 +1,1 @@
-export * from "../packages/keel/src/transcript-scan.js";
+export * from "./core/runtime/transcript-scan.js";

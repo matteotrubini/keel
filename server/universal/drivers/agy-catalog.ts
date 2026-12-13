@@ -10,7 +10,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolveEngineCliLaunch, probeEngineCliVersion } from "../../engine-cli.js";
-import { THINKING_LEVELS } from "../../../packages/keel/src/thinking-levels.js";
+import { THINKING_LEVELS } from "../../core/runtime/thinking-levels.js";
 import { CliModelDiscoveryStore, type DiscoveredCliModel } from "../cli-model-discovery.js";
 import type { DriverModelInfo } from "../driver-base.js";
 

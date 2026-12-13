@@ -6,9 +6,9 @@ import {
 	cleanTranscriptUserText,
 	isInjectedPromptText,
 	stripInjectedPromptPreamble,
-} from "../../packages/keel/src/injected-prompt.js";
+} from "../../server/core/runtime/injected-prompt.js";
 import { stripPromptPreamble as importStripPreamble } from "../../server/conversation-import/messages.js";
-import { stripPromptPreamble as conversationPackageStrip } from "../../packages/conversation/src/text.js";
+import { stripPromptPreamble as conversationPackageStrip } from "../../server/core/conversation/text.js";
 
 function createMarkerService() {
 	const host: MarkerHost = {

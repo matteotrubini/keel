@@ -1,10 +1,10 @@
 ﻿import { describe, expect, it, vi } from "vitest";
-import { ClientRuntime, type ClientRuntimeOptions } from "../../packages/keel/src/app/client-runtime.js";
-import { CoreEngineNotReadyError } from "../../packages/keel/src/app/core-engine.js";
-import { applyQueueUpdateEvent } from "../../packages/keel/src/app/session-compaction.js";
-import type { ClockPort } from "../../packages/keel/src/contracts/ports.js";
+import { ClientRuntime, type ClientRuntimeOptions } from "../../server/core/runtime/app/client-runtime.js";
+import { CoreEngineNotReadyError } from "../../server/core/runtime/app/core-engine.js";
+import { applyQueueUpdateEvent } from "../../server/core/runtime/app/session-compaction.js";
+import type { ClockPort } from "../../server/core/runtime/contracts/ports.js";
 import type { ServerMessage } from "../../server/protocol.js";
-import type { SnapshotBuilders } from "../../packages/keel/src/domains/snapshots/index.js";
+import type { SnapshotProductBuilder } from "../../server/core/runtime/domains/snapshots/index.js";
 import { WebUIContext } from "../../server/webui-context.js";
 import { fakeUiBridgePort } from "../helpers/ui-bridge.js";
 
@@ -49,10 +49,20 @@ function fakeTransport() {
 	};
 }
 
-function builders(): SnapshotBuilders & { full: ReturnType<typeof vi.fn>; delta: ReturnType<typeof vi.fn> } {
-	const full = vi.fn(() => ({ type: "notice", level: "info", text: "full" }) as unknown as ServerMessage);
-	const delta = vi.fn(() => ({ type: "notice", level: "info", text: "delta" }) as unknown as ServerMessage);
-	return { full, delta } as never;
+function builders(): SnapshotProductBuilder & { product: ReturnType<typeof vi.fn> } {
+	// 生产者只产内容：帧（全量 / 增量 / 不发）由宿主侧出帧闸决定。
+	const product = vi.fn(
+		(frame: { conversationId: string; rev: number }) =>
+			({
+				conversationId: frame.conversationId,
+				rev: frame.rev,
+				contentKey: `k${frame.rev}`,
+				light: { rev: frame.rev, conversationId: frame.conversationId, messages: undefined },
+				messages: [],
+				ids: [],
+			}) as never,
+	);
+	return { product } as never;
 }
 
 function makeRuntime(overrides: Partial<ClientRuntimeOptions> = {}) {
@@ -297,7 +307,7 @@ describe("app · ClientRuntime 组合根", () => {
 		};
 		const { runtime } = makeRuntime({ sessions: sessions as never });
 		const conv = runtime.createConversation({ kind: "user" });
-		conv.setCompaction({ reason: "manual", startedAt: 1 });
+		conv.setCompaction({ reason: "manual", startedAt: 1, phase: "running" });
 
 		await runtime.feedTurn({
 			text: "first",
@@ -383,11 +393,11 @@ describe("app · ClientRuntime 组合根", () => {
 		const { runtime, transport, build } = makeRuntime();
 		const cs = runtime.handlers();
 		cs.flushSnapshot(true);
-		expect(build.full).toHaveBeenCalledTimes(1);
+		expect(build.product).toHaveBeenCalledTimes(1);
 		expect(transport.sent).toHaveLength(1);
 		runtime.dispose();
 		cs.flushSnapshot(true);
-		expect(build.full).toHaveBeenCalledTimes(1);
+		expect(build.product).toHaveBeenCalledTimes(1);
 		expect(transport.sent).toHaveLength(1);
 	});
 
@@ -886,7 +896,7 @@ describe("app · 结构化旁述（noteConversation 带 structured）", () => {
 		const sendCustomMessage = vi.fn(async (_msg: unknown, _opts?: unknown) => {});
 		const runtime = runtimeWithSession({ sendCustomMessage });
 		const conv = runtime.registry.get("c1")!;
-		conv.setCompaction({ reason: "auto", startedAt: 10 });
+		conv.setCompaction({ reason: "auto", startedAt: 10, phase: "running" });
 
 		await runtime.noteConversation("c1", "job a1 completed", {
 			customType: "background-task-notification",

@@ -28,7 +28,7 @@ vi.mock("../../server/engine-cli.js", async (importOriginal) => ({
 
 import { PiAcpDriver, parsePiListModelsOutput, probePiAcp } from "../../server/universal/drivers/pi-acp-driver.js";
 import type { AgentEventSink } from "../../server/universal/driver-base.js";
-import { ENGINE_CATALOG, isBuiltinEngineId, isNativeCliEngineId } from "../../packages/keel/src/engine-catalog.js";
+import { ENGINE_CATALOG, isBuiltinEngineId, isNativeCliEngineId } from "../../server/core/runtime/engine-catalog.js";
 import { ENGINE_PACKAGES } from "../../server/engine-probe.js";
 
 function makeSink() {

@@ -1,4 +1,5 @@
 import type { PluginDef } from "../kernel/types.js";
+import { BUILTIN_TOOL_DESCRIPTIONS } from "../../../server/core/contracts/tool-descriptions.js";
 import { textResult } from "../runtime/tool-registry.js";
 
 /**
@@ -17,9 +18,9 @@ export function createShellToolPlugin(): PluginDef {
 			ctx.effect(
 				tools.register({
 					name: "bash",
+					capabilities: ["exec"],
 					namespace: "core",
-					description: "Execute a shell command in the workspace.",
-					readOnly: false,
+					description: BUILTIN_TOOL_DESCRIPTIONS.bash,
 					parameters: {
 						type: "object",
 						properties: {

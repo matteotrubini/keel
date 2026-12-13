@@ -2,9 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DispatchSession, EngineService } from "../../packages/keel/src/engine-service.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
-import { ConversationDelivery, type DeliveryHost, type DeliveryIntent } from "../../server/conversation-delivery.js";
+import type { DispatchSession, EngineService } from "../../server/core/runtime/engine-service.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 import { MultiEngineBroker } from "../../server/multi-engine.js";
 import { UnifiedSessionIndex } from "../../server/unified-sessions.js";
 import { createOptimisticQueueTracker } from "../../web/src/optimistic-queue.js";
@@ -137,54 +136,6 @@ describe("conversation bugfix regressions", () => {
 
 		const list = index.listSessions("/tmp");
 		expect(list.sessions[0]?.unread).toBe(true);
-	});
-
-	it("does not shift the next intent when removeKind removes the head intent during async prepare", async () => {
-		const delivery = new ConversationDelivery();
-		const delivered: string[] = [];
-		let releasePrepare!: () => void;
-		const prepareBlocked = new Promise<void>((resolve) => {
-			releasePrepare = resolve;
-		});
-
-		const first: DeliveryIntent = {
-			tag: "t1",
-			kind: "subagent-notice",
-			createdAt: 1,
-			prepare: async () => {
-				await prepareBlocked;
-				return true;
-			},
-		};
-		const second: DeliveryIntent = {
-			tag: "t2",
-			kind: "steer",
-			text: "keep me",
-			createdAt: 2,
-		};
-
-		delivery.park(first);
-		delivery.park(second);
-
-		const host: DeliveryHost = {
-			mode: () => "idle",
-			deliver: async (intent) => {
-				delivered.push(intent.tag);
-				return "delivered";
-			},
-			onDelivered: vi.fn(),
-			onDropped: vi.fn(),
-			onRetryable: vi.fn(),
-		};
-
-		const draining = delivery.drain(host);
-		await Promise.resolve();
-		delivery.removeKind("subagent-notice");
-		releasePrepare();
-		await draining;
-
-		expect(delivered).toEqual(["t1", "t2"]);
-		expect(delivery.size).toBe(0);
 	});
 
 	it("rolls back optimistic echo-* messages on error notice even when adds is empty", () => {

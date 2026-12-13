@@ -10,7 +10,7 @@ import {
 	isHandoffProduct,
 	type ConversationRecord,
 	type EngineAdapter,
-} from "../../packages/conversation/src/index.js";
+} from "../../server/core/conversation/index.js";
 
 const ROOT = { claude: "/roots/claude", codex: "/roots/codex" };
 

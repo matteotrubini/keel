@@ -31,7 +31,7 @@
 ## 原生 CLI 工作台
 
 - 标准 Pi `ClientSession` 宿主内，每次创建 CLI 都新增独立 `Conversation`，与该宿主的普通聊天共用 `ConversationSummary` 列表、项目列表、文件树和预览；类型由当前对话快照决定，不保存为客户端全局标签。启动配置可选择 Pi、Claude Code、Codex、Antigravity（agy）等具备独立 CLI 的程序，这与当前聊天宿主引擎不同。DSH、Claude、Codex、Durable 等其他聊天宿主暂未适配 `new_cli_chat`，请求返回错误 notice 与失败回执；不会自动切换用户引擎，也未聚合跨引擎列表。`KEEL_TABS` 由 `terminal` 开关统一管控 CLI 与普通终端，服务端也拒绝禁用后的输入。
-- 事实源：`server/native-cli.ts`（启动配置、类型持久化、输入与文件准备）、`server/native-cli-model.ts`（运行时模型连接解析与子进程认证适配）、`server/native-cli-state.ts`（原生会话绑定与事件游标）、`server/native-cli-runtime.ts`（宿主/终端适配契约）、`server/native-cli-session.ts` / `native-cli-session-hooks.ts`（精确续接与官方事件）、`server/remote-cli-persistence.ts`（tmux 保活与实例控制）、`server/remote-native-cli.ts`（远端检测与安全启动数据）、`server/native-cli-routes.ts`（按需检测 API）、`server/native-cli-remote-files.ts`（远端引用与附件暂存）、`server/native-cli-remote-cleanup.ts`（离线清理重试）、`server/remote-ssh-service.ts`（共享 SSH 通道与租约）、`server/native-cli-references.ts`（页面、对话、画布引用内容物化）、`packages/keel/src/engine-catalog.ts`（引擎、包名与 CLI 能力单源）、`server/engine-cli.ts`（共用启动解析与版本探针）、`server/native-cli-discovery.ts`（本机 CLI 路径检测）、`server/terminals.ts`（真实 PTY 生命周期）、`server/dispatch-domain-handlers.ts`（创建与粘贴路由）、`web/src/components/NativeCliCreateModal.tsx`（新建自定义 CLI 表单）、`web/src/components/NativeCliPanel.tsx`（内嵌 TermXterm）、`web/src/native-cli-reference.ts`（引用计划与目标）、`web/src/native-cli.css`（主题样式）。
+- 事实源：`server/native-cli.ts`（启动配置、类型持久化、输入与文件准备）、`server/native-cli-model.ts`（运行时模型连接解析与子进程认证适配）、`server/native-cli-state.ts`（原生会话绑定与事件游标）、`server/native-cli-runtime.ts`（宿主/终端适配契约）、`server/native-cli-session.ts` / `native-cli-session-hooks.ts`（精确续接与官方事件）、`server/remote-cli-persistence.ts`（tmux 保活与实例控制）、`server/remote-native-cli.ts`（远端检测与安全启动数据）、`server/native-cli-routes.ts`（按需检测 API）、`server/native-cli-remote-files.ts`（远端引用与附件暂存）、`server/native-cli-remote-cleanup.ts`（离线清理重试）、`server/remote-ssh-service.ts`（共享 SSH 通道与租约）、`server/native-cli-references.ts`（页面、对话、画布引用内容物化）、`server/core/runtime/engine-catalog.ts`（引擎、包名与 CLI 能力单源）、`server/engine-cli.ts`（共用启动解析与版本探针）、`server/native-cli-discovery.ts`（本机 CLI 路径检测）、`server/terminals.ts`（真实 PTY 生命周期）、`server/dispatch-domain-handlers.ts`（创建与粘贴路由）、`web/src/components/NativeCliCreateModal.tsx`（新建自定义 CLI 表单）、`web/src/components/NativeCliPanel.tsx`（内嵌 TermXterm）、`web/src/native-cli-reference.ts`（引用计划与目标）、`web/src/native-cli.css`（主题样式）。
 - 从其他本地或 SSH 项目新建 CLI 时，启动成功后将窗口当前目录切到目标项目，停止旧项目的 Git 监听，再刷新工作区根目录、项目列表、会话、文件树与命令；页面快照使用目标目录。启动失败时保留原项目和活动对话。
 - **我的 CLI（自定义 CLI 启动配置）**：自定义 CLI 保存的是「可执行文件 + 参数」，不是会话。事实源 `server/custom-cli-store.ts`★（版本化单文档 `dataDir/custom-clis.json`，`openVersionedDoc` 判态：认不出就拒写，绝不把空库写回去）+ 端点 `server/custom-cli-routes.ts`（`/api/custom-clis` 列表 / 保存 / 删除，HTTP 而非 WS：一次性请求，不进会话快照）+ 客户端 `web/src/custom-clis.ts`★。创建弹窗（`NativeCliCreateModal.tsx`）就是「新建自定义 CLI」表单，默认勾选「记入我的 CLI」（可填显示名，留空取可执行文件名；保存失败不阻塞启动），存好的条目出现在左栏「新建对话」右侧引擎下拉的「我的 CLI」分组里，点一下即以同一份 `{ preset: "custom", executable, args }` 发 `new_cli_chat`，悬停可删。同一份配置（executable + args 相同）重复保存复用同一条（id 与创建时间沿用），不会在下拉里长出两个一模一样的项。存的是机器级配置、不挨 client-state：换浏览器打开不该少一半 CLI。该清单不参与会话快照，下拉每次打开重读一次。
 - 顶栏「＋」新建对话保持图标 + 「新对话」文字；顶栏不再挂 CLI 按钮（`host:new-cli` 已从 `BUILTIN_UI_ITEMS` 退役，布局页不会再出现这个条目）。新建 CLI 对话只有左栏两个入口：顶部「＋」新建菜单底部的「新建自定义 CLI」，以及左栏工作区菜单（📁）里的同名项；两处复用同一个表单并遵循 `terminal` 功能开关。**左栏「新建对话」右侧箭头打开的引擎下拉**是唯一的「按引擎/按 CLI 直接开」入口：上半列引擎（各带 `CLI` 药丸直接开该引擎的原生 CLI：预设引擎只有这一条开法，创建弹窗只收自定义命令），中段「我的 CLI」列已保存的自定义 CLI，底部依次是「新建自定义 CLI」与「导入对话」（`ImportConversationsModal` 的入口已从顶栏图标移到这里）。下拉限高 `min(70vh, 460px)` 并独立滚动（`overscroll-behavior: contain`），条目多了不会把页面顶下去。
@@ -102,7 +102,7 @@
 
 ## 一条终端 = 一个 Scope：拆解只有一条路
 
-`server/terminals.ts` 里一条终端的资源有六样：pty 的 `onData`/`onExit` 订阅、输出微批的 `flushTimer`、agent 静默的 `idleTimer`、`watchOutput` 的观察者、`waitForOutput` 的等待者、native-cli 的 cleanup 栈。它们全登记在 `entry.scope`（`packages/keel/src/scope.ts`，`scopeFor()` 懒建），**收尾只调一次** `teardownEntry(entry, "exit" | "retire" | "shutdown")` = `scope.dispose(reason)`；`scope` 按「停表 → 冲缓冲 → native-cli 清理 → 通知观察者终态 → 杀进程 → 退订 pty」的顺序逆序回滚。
+`server/terminals.ts` 里一条终端的资源有六样：pty 的 `onData`/`onExit` 订阅、输出微批的 `flushTimer`、agent 静默的 `idleTimer`、`watchOutput` 的观察者、`waitForOutput` 的等待者、native-cli 的 cleanup 栈。它们全登记在 `entry.scope`（`server/core/runtime/scope.ts`，`scopeFor()` 懒建），**收尾只调一次** `teardownEntry(entry, "exit" | "retire" | "shutdown")` = `scope.dispose(reason)`；`scope` 按「停表 → 冲缓冲 → native-cli 清理 → 通知观察者终态 → 杀进程 → 退订 pty」的顺序逆序回滚。
 
 改之前这套「收掉什么」被手写了三遍（`exit()` / `retireTaskEntry()` / `killAll()` 的 persistent 分支），三份已经漂了：`killAll()` 的常驻分支不唤醒 `waitForOutput` 等待者、`exit()` 同样不唤醒，两条路都没退订 pty 订阅（`pty.onData`/`pty.onExit` 的返回值以前直接被丢掉）。现在资源登记只写一处，收尾入口只剩「结束它」+ 记账（`terms`/`history` 的搬迁属于管理器状态，不进 scope）。
 
@@ -181,7 +181,7 @@
 
 ## 终端接管 bash（terminal-backed bash）
 
-> **接线现状（0.133+）**：bash 只有一条注册点 —— 内核 `packages/keel/src/adapters/tools/guarded.ts`。
+> **接线现状（0.133+）**：bash 只有一条注册点 —— 内核 `server/core/runtime/adapters/tools/guarded.ts`。
 > 设置 `terminalBash` 开着时，内核通过 `contracts/terminal-bash.ts` 的宿主工厂
 > （`server/core-terminal-bash-adapter.ts` → `server/terminals.ts` 的 `makeTerminalBashTool`）拿一个
 > 替代实现；模型可见面（description / schema / guidelines，单源 `adapters/tools/bash-prompt.ts`）
@@ -202,7 +202,7 @@ bash 工具始终覆盖 SDK 内置 bash，并按设置开关 `terminalBash`（�
 > 注意：`persist`/`head`/`tail` 始终出现在 bash 工具的参数 schema 里（两条实现共用一份，单源 `adapters/tools/bash-prompt.ts`），关时 `persist` 被忽略，`head`/`tail` 仍生效（内核出口统一 `applyHeadTail`）。
 >
 > **提示词单源**：description / promptSnippet / promptGuidelines / 参数说明只有一份 ——
-> `packages/keel/src/adapters/tools/bash-prompt.ts`（宿主 `server/tool-prompts.ts` 转出）。
+> `server/core/runtime/adapters/tools/bash-prompt.ts`（宿主 `server/tool-prompts.ts` 转出）。
 > 两条实现与 `guarded` 的包装都用它；历史教训：分流层曾经各自覆盖 description，终端那份整段写死却永不发送。
 
 ### 设置开下的 `persist` 语义
@@ -265,7 +265,7 @@ macOS 下若服务由 launchd 拉起（`process.ppid === 1`，LaunchAgent/孤儿
 
 `terminals.ts` 的 `resolveShell()` 每次创建终端时解析，优先 bash——`KEEL_SHELL` 显式 → `$SHELL` → Git Bash（ProgramFiles）→ busybox 兜底（`~/.pi-web/bin/bash.exe`，`ensure-bash.ts` 无 Git Bash 时自动下载 busybox-w32）→ `$COMSPEC` → powershell。与 SDK bash 工具（Git Bash / PATH 上的 bash）保持一致，避免 PowerShell/bash 混用挂死。
 
-bash 工具本身与 pi CLI 同源：`packages/keel/src/adapters/tools/bash-shell.ts` 把 `settings.json` 的 `shellPath`（全局 agent 目录 + 项目 `.pi/settings.json`，`SettingsManager.getShellPath()`）透传给 `createLocalBashOperations`，缺失时才是上面那套 Git Bash / PATH 探测（issue #866）。终端面板不读该配置——它只认 `KEEL_SHELL`，两者的差异是故意的：终端是给用户看一眼的可见 shell，bash 工具要跟 CLI 行为对齐。
+bash 工具本身与 pi CLI 同源：`server/core/runtime/adapters/tools/bash-shell.ts` 把 `settings.json` 的 `shellPath`（全局 agent 目录 + 项目 `.pi/settings.json`，`SettingsManager.getShellPath()`）透传给 `createLocalBashOperations`，缺失时才是上面那套 Git Bash / PATH 探测（issue #866）。终端面板不读该配置——它只认 `KEEL_SHELL`，两者的差异是故意的：终端是给用户看一眼的可见 shell，bash 工具要跟 CLI 行为对齐。
 
 ### node / npm 的 PATH 补齐（后台任务 127 的真正原因）
 
@@ -318,6 +318,6 @@ bash 工具本身与 pi CLI 同源：`packages/keel/src/adapters/tools/bash-shel
 - **给模型的措辞**：`<terminal-ref owner="user">` 会明确说「这是用户自己的 shell，你可以往里输入，但执行不可逆命令前先说一声」；会话自有的终端是 `owner="conversation"` 的常规说法。这只是提示模型谨慎，不是权限边界（权限边界就是上面那套安全门禁）。
 - **输出文字引用**：有选中就用选中；没选中就用**当前视口**（`viewportY` 起 `rows` 行）——用户往往指着屏幕上刚跑完的报错说事，不该逼他先拖选。正文规矩（`terminal-quote.ts`，纯函数、单测 `tests/unit/terminal-quote.test.ts`）：去行尾空白、去尾部空行、保留中间空行与缩进（终端排版本身就是信息）；超过 `TERMINAL_QUOTE_MAX_CHARS`（20000）按**行边界保留末尾**，开头被砍不补提示语。`TextQuote` 的 `messageId` 加 `terminal:` 前缀、`role: "bashExecution"`（卡片显示「终端」），`sessionId` 取不到就不写该字段（空串不是合法 `TextQuote`），组装后一律过 server 的 `readTextQuote()` 校验。
 - **不抢原生菜单的边界**：输出区没有任何可引用文本（空终端、或选中的只有空白）时**不**调 `preventDefault`，浏览器原生右键菜单（粘贴等）照旧。xterm 自己的 `rightClickHandler` 会把选中文本塞进隐藏 textarea 并 focus，但它不 `preventDefault` / `stopPropagation`，所以 React 的 `onContextMenu` 仍能收到事件。
-- **这套菜单故意不进 `context-menu-state`**：全局右键菜单按 `UiSlotId`（`contextmenu.*`）分发、条目来自插件槽位；给终端加一个槽位要同步 `packages/keel/src/protocol.ts`、界面布局页文案和多语言清单，而这里只有几条固定动作。因此复用同一套 `.ctx-menu` 样式 + `clampMenuPosition` + `useOverlayZIndex()`（叠栈层高），不引入插槽语义、不写死 z-index；滚动 / 缩放 / 失焦即收起。标签菜单里同时带上已有的「重命名 / 关闭」，不另造入口。
+- **这套菜单故意不进 `context-menu-state`**：全局右键菜单按 `UiSlotId`（`contextmenu.*`）分发、条目来自插件槽位；给终端加一个槽位要同步 `server/core/runtime/protocol.ts`、界面布局页文案和多语言清单，而这里只有几条固定动作。因此复用同一套 `.ctx-menu` 样式 + `clampMenuPosition` + `useOverlayZIndex()`（叠栈层高），不引入插槽语义、不写死 z-index；滚动 / 缩放 / 失焦即收起。标签菜单里同时带上已有的「重命名 / 关闭」，不另造入口。
 - **其他引擎的降级**：DSH 走 `[附件: 名称]` 的通用提示（它没有持久终端工具）；原生 CLI 会话（Claude Code / Codex）把终端引用降级成一句 `Terminal reference: …` 文本（`web/src/native-cli-reference.ts`），不会把不支持的 mode 发给服务端。
 - **文案**：`attachTerminal`（输入框 chip 的 title）、`referenceTerminal`（标签菜单条目）两个键在 `web/src/i18n/messages/core/{zh,en}.json`；输出区菜单复用 `quoteConversation` / `copy`。

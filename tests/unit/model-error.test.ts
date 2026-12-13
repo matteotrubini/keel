@@ -36,7 +36,7 @@ function serverSources(): string[] {
 function legacyId(file: string): string {
 	return relative(ROOT, file)
 		.replaceAll("\\", "/")
-		.replace(/^packages\/keel\/src\//, "server/");
+		.replace(/^server\/core\/runtime\//, "server/");
 }
 
 function readServerSource(rel: string): string {

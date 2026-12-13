@@ -9,8 +9,8 @@ import {
 	type OpenConversationFact,
 	refreshSessions,
 	scanHistory,
-} from "../../packages/keel/src/domains/history/index.js";
-import type { ServerMessage } from "../../packages/keel/src/protocol.js";
+} from "../../server/core/runtime/domains/history/index.js";
+import type { ServerMessage } from "../../server/core/runtime/protocol.js";
 
 const CWD = "/p/demo";
 const OTHER_CWD = "/p/other";
@@ -213,7 +213,16 @@ describe("scanHistory：session-list-scan 的薄封装", () => {
 
 		expect(result.skipped).toBe(false);
 		expect(result.entries).toEqual([
-			{ id: "sess-a", title: "你好，世界", cwd: CWD, updatedAt: 1_700_000_000_000, sessionFile: file, messageCount: 1 },
+			{
+				id: "sess-a",
+				title: "你好，世界",
+				cwd: CWD,
+				updatedAt: 1_700_000_000_000,
+				// 用户创作时间：左栏排序只看它（会话只有那一条用户消息）。
+				editedAt: 1_700_000_000_000,
+				sessionFile: file,
+				messageCount: 1,
+			},
 		]);
 		expect(result.states.has(file)).toBe(true);
 	});

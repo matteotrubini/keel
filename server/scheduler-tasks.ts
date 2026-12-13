@@ -19,7 +19,7 @@
  */
 import { armDelay } from "./plugin-schedule.js";
 import { createSchedulerRunScope, type SchedulerRunScope } from "./scheduler-run-scope.js";
-import { Scope } from "../packages/keel/src/scope.js";
+import { Scope } from "./core/runtime/scope.js";
 import {
 	computeNextFire,
 	DEFAULT_MAX_CONCURRENT_RUNS,

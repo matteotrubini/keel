@@ -8,7 +8,7 @@ import type {
 	ThinkingLevel,
 } from "../transport/types.js";
 import type { PromptComposer } from "./prompt-composer.js";
-import type { ToolPolicy, ToolRegistry, ToolResult } from "./tool-registry.js";
+import { isReadOnlyTool, type ToolPolicy, type ToolRegistry, type ToolResult } from "./tool-registry.js";
 
 export type TurnEvent =
 	| { readonly type: "turn_start"; readonly sessionId: string; readonly step: number }
@@ -121,6 +121,7 @@ export async function runTurnLoop(opts: TurnLoopOptions): Promise<TurnLoopResult
 			tools: resolvedTools.schemas,
 			thinkingLevel: opts.getThinkingLevel?.(),
 			signal: opts.signal,
+			sessionId: opts.sessionId,
 		});
 
 		for await (const chunk of stream) {
@@ -163,6 +164,16 @@ export async function runTurnLoop(opts: TurnLoopOptions): Promise<TurnLoopResult
 		await opts.onMessageCommitted?.(assistantMsg);
 
 		if (opts.signal.aborted || assistantMsg.stopReason !== "tool_use") {
+			// 收尾投递：插话可能比模型的最后一步来得晚（没有工具就再也没机会排空）。
+			// 不在这里落账并继续，`submit(…, "steer")` 承诺的“已投递”就变成永远送不到的消息。
+			const trailing = opts.drainSteer();
+			for (const steer of trailing) {
+				opts.messages.push(steer);
+				added.push(steer);
+				await opts.onMessageCommitted?.(steer);
+			}
+			// 只为“新到的插话”再跑一步；没有新插话、已中止或到步数上限就照常收尾。
+			if (trailing.length > 0 && !opts.signal.aborted) continue;
 			break;
 		}
 
@@ -171,7 +182,11 @@ export async function runTurnLoop(opts: TurnLoopOptions): Promise<TurnLoopResult
 		);
 		if (toolCalls.length === 0) break;
 
-		const allReadOnly = toolCalls.every((tc) => opts.tools.get(tc.name)?.readOnly === true);
+		// 只读批次可并行：判据走 `isReadOnlyTool()`（能力声明优先，外部工具才看 readOnly）。
+		const allReadOnly = toolCalls.every((tc) => {
+			const def = opts.tools.get(tc.name);
+			return def ? isReadOnlyTool(def) : false;
+		});
 
 		const runOne = async (tc: (typeof toolCalls)[number]): Promise<CoreToolResultMessage> => {
 			opts.onEvent({

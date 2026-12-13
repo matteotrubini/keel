@@ -20,13 +20,13 @@ const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
 describe("widget / status 的回收只发生在「会话绑定结束」这一个事件上", () => {
 	it("内核：会话关闭 / 过户把事件递到宿主端口", () => {
-		const sessions = read("packages/keel/src/app/engine-sessions.ts");
+		const sessions = read("server/core/runtime/app/engine-sessions.ts");
 		expect(sessions).toContain("uiBridge?.releaseConversation?.(conversationId)");
 		expect(sessions).toContain("uiBridge?.transferConversation?.(sourceId, targetId)");
 	});
 
 	it("内核：过户先搬后放（来源的收口不能早于目标的接手）", () => {
-		const registry = read("packages/keel/src/app/session-registry.ts");
+		const registry = read("server/core/runtime/app/session-registry.ts");
 		const moved = registry.indexOf("this.options.onTransferred?.(other, sourceId, targetId)");
 		const released = registry.indexOf("other.options.onClosed?.(sourceId)");
 		expect(moved).toBeGreaterThan(-1);
@@ -53,7 +53,7 @@ describe("widget / status 的回收只发生在「会话绑定结束」这一个
 	});
 
 	it("宿主装配：没人再把「对话是否还在注册表里」塞给快照层", () => {
-		for (const file of ["server/index.ts", "packages/keel/src/app/host-faces.ts"]) {
+		for (const file of ["server/index.ts", "server/core/runtime/app/host-faces.ts"]) {
 			expect(read(file), file).not.toContain("isConversationAlive:");
 		}
 	});

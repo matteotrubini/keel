@@ -19,7 +19,7 @@
  * 存的就是它，所以删任务（`remove()`）能单独 dispose 这一轮。没有这一条，引擎不认 abort 时删掉的
  * 任务会留一个永久占着并发槽位的僵尸轮次（面板与健康快照都看不见它）。
  */
-import { Scope } from "../packages/keel/src/scope.js";
+import { Scope } from "./core/runtime/scope.js";
 
 export interface SchedulerRunScope {
 	/** 执行器拿到的中止信号（预算到点、停机、任务被删都会触发）。 */

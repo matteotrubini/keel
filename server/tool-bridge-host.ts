@@ -1,9 +1,9 @@
 import type { ExtensionToolContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { BackgroundToolPort } from "../packages/keel/src/contracts/background.js";
+import type { BackgroundToolPort } from "./core/runtime/contracts/background.js";
 import type { ServerLang } from "./i18n.js";
-import { createAskQuestionTool, type AskUserPort } from "../packages/keel/src/adapters/tools/ask-question.js";
+import { createAskQuestionTool, type AskUserPort } from "./core/runtime/adapters/tools/ask-question.js";
 import { makeAgentBotTool } from "./device-center/bot-creation-tool.js";
-import { makeBgTaskTool } from "../packages/keel/src/adapters/tools/bg-task.js";
+import { makeBgTaskTool } from "./core/runtime/adapters/tools/bg-task.js";
 import { makeBrowserPageTool, type PageCallRequest, type PageCallResult } from "./browser-page-tool.js";
 import { makeBrowserScriptTool } from "./browser-script-tool.js";
 import { makeBrowserDesignTool } from "./browser-design-tool.js";
@@ -23,7 +23,7 @@ import { makeMcpManageTool, type McpManageToolHost } from "./mcp-agent-tool.js";
 import { makeEnginePluginTool } from "./engine-plugin-tool.js";
 import { makePhoneTool } from "./phone-tool.js";
 import { makeSubagentTool, type SubagentToolHost } from "./subagents.js";
-import type { PhoneCallFn } from "../packages/keel/src/contracts/phone.js";
+import type { PhoneCallFn } from "./core/runtime/contracts/phone.js";
 import { makeObsRecallTool } from "./obs-recall-tool.js";
 import { makeMemoryTool, workspaceScopeForCwd, type MemoryService } from "./memory/index.js";
 
@@ -186,7 +186,7 @@ export function buildKeelHostTools(options: KeelHostToolsOptions): ToolDefinitio
 /**
  * 外部引擎（内部 MCP 桥）调工具时没有 pi 会话上下文：没有 run、没有 UI、也没有 `executeTool`。
  * 桥能真给出来的只有 cwd，但**必须给**——`conversation` 派单直接读 `ctx.cwd`
- *（`packages/keel/src/subagents.ts` 的 spawn），传 `undefined` 会在运行期炸成
+ *（`server/core/runtime/subagents.ts` 的 spawn），传 `undefined` 会在运行期炸成
  * `Cannot read properties of undefined (reading 'cwd')`（#1111，这坑从前挂在 `delegate_task` 上）。
  *
  * 边界：将来若要更多字段，应当改在**构造期**注入（如同 `makePresentFilesTool(options.cwd)`），

@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSubagentSettlement } from "../../packages/keel/src/app/subagent-settlement.js";
-import { createSubagentNotices } from "../../packages/keel/src/subagent-notices.js";
-import { SubagentLedger } from "../../packages/keel/src/subagent-ledger.js";
-import { SubagentRegistry } from "../../packages/keel/src/domains/subagents/registry.js";
-import type { ClientRuntime } from "../../packages/keel/src/app/client-runtime.js";
+import { createSubagentSettlement } from "../../server/core/runtime/app/subagent-settlement.js";
+import { createSubagentNotices } from "../../server/core/runtime/subagent-notices.js";
+import { SubagentLedger } from "../../server/core/runtime/subagent-ledger.js";
+import { SubagentRegistry } from "../../server/core/runtime/domains/subagents/registry.js";
+import type { ClientRuntime } from "../../server/core/runtime/app/client-runtime.js";
 
 /**
  * 终态收口的契约：一次跃迁只写一次终态、只产生一笔通知；`complete` 与轮次结束重复收口

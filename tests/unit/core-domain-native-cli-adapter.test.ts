@@ -8,7 +8,7 @@ import {
 	type CoreNativeCliSinks,
 	type CoreNativeCliTerminals,
 } from "../../server/core-native-cli-adapter.js";
-import type { NativeCliTarget } from "../../packages/keel/src/contracts/native-cli.js";
+import type { NativeCliTarget } from "../../server/core/runtime/contracts/native-cli.js";
 import type { NativeCliStatus, ServerMessage, TerminalInfo } from "../../server/protocol.js";
 
 type Call = [name: string, ...args: unknown[]];

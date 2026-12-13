@@ -1,7 +1,7 @@
 import { pick, type ServerLang } from "../i18n.js";
-import type { SubagentSpawnSpec } from "../../packages/keel/src/domains/subagents/host.js";
-import type { SubagentToolHost } from "../../packages/keel/src/subagents.js";
-import { clampThinkingLevelToSupported } from "../../packages/keel/src/thinking-levels.js";
+import type { SubagentSpawnSpec } from "../core/runtime/domains/subagents/host.js";
+import type { SubagentToolHost } from "../core/runtime/subagents.js";
+import { clampThinkingLevelToSupported } from "../core/runtime/thinking-levels.js";
 
 /**
  * 宿主侧派发的 spawn 规格：共享域那套 `SubagentSpawnSpec` + 本宿主额外的 `title`。
