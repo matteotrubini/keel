@@ -115,7 +115,10 @@ ACP 连接**跨回合保活**（一代 = 一个对话的一份连接，干净收
   `AcpAgentDriver` 在「本 run 还没发过 `session/prompt`」时把这类块交给 `onPreludeText()`（默认丢弃），
   不进 transcript —— 落了就变成「第一条回复前面挂一堆 Context / Skills」。走 `session/load` 的回合没有横幅。
 - **会话名**：适配器拿 `session/prompt` 文本的前 80 字符当会话标题（`promptToSessionTitle`），而 turn-prefix
-  引擎（本引擎没有系统提示词通道，标注见 `PiAcpDriver.capabilities.systemPromptChannel`）的用户消息被宿主挂满了
+  引擎（适配器没广告 `sessionCapabilities.systemPrompt`，宿主提示词只能拼进第一条用户消息 —— 判据
+  `AcpAgentDriver.openGeneration` 的 `viaSessionSystemPrompt`，通用口径见
+  [`architecture-runtime.md`](architecture-runtime.md#claude-code--codex-原版接入约定)；能力位
+  `PiAcpDriver.capabilities.supportsToolPromptOverride: false`）的用户消息被宿主挂满了
   不是人话的块：开头的 `────────── Inline Markers ──────────` 横幅、`formatPromptWithSkills` 的 `[Skill: x]`
   注入块、末尾的 `[Parallel runs] / [Parallel claims]` 简报 —— 标题于是变成横幅本身。口径统一在
   `server/core/runtime/injected-prompt.ts`★（`cleanTranscriptUserText` / `cleanTranscriptSessionName`）：
