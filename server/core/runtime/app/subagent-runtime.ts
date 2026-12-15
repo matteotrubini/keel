@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SubagentSnapshot, SubagentSteerReceipt } from "../subagents.js";
+import { deriveSubagentActivity } from "../subagent-activity.js";
 import type { TurnPromptDisposition } from "../contracts/session.js";
 import { isSessionRetiredError } from "../domains/turns/feed.js";
 import { SubagentRegistry, type SubagentRecord } from "../domains/subagents/registry.js";
@@ -9,7 +10,7 @@ import {
 	type SubagentSpawnSpec,
 	type SubagentTemplateInfo,
 } from "../domains/subagents/host.js";
-import { createSubagentTool } from "../adapters/tools/subagent.js";
+import { createSubagentTool, type SubagentTool } from "../adapters/tools/subagent.js";
 import { modelKeyOf } from "../domains/models/project-memory.js";
 import { getSubagentLedger } from "../subagent-ledger.js";
 import { collectTranscriptFacts, verifyEvidence } from "../subagent-evidence.js";
@@ -43,7 +44,7 @@ function toWireState(state: SubagentRecord["state"] | undefined): SubagentSnapsh
 export interface SubagentRuntime {
 	registry: SubagentRegistry;
 	/** 给某个对话造 `subagent` 工具（工具里要带会话身份）。 */
-	toolFor(conversationId: string | (() => string | undefined)): unknown;
+	toolFor(conversationId: string | (() => string | undefined)): SubagentTool;
 	/** 回合结算/停止时同步注册表与账本，并在 `done` / `failed` 时发那一条完成通知（实现在 `settlement`）。 */
 	settle(conversationId: string, outcome: "done" | "failed" | "stopped", error?: string): void;
 	/**
@@ -105,7 +106,9 @@ export function createSubagentRuntime(options: SubagentRuntimeOptions): Subagent
 		try {
 			if (runtime.options.transport.isClosed()) return;
 			runtime.options.transport.send({ type: "notice", level: "warning", text, textEn });
-		} catch {}
+		} catch {
+			// best-effort notice: a failed send must never break the caller
+		}
 	};
 
 	const ledgerFor = (owner: ClientRuntime) => {
@@ -159,7 +162,9 @@ export function createSubagentRuntime(options: SubagentRuntimeOptions): Subagent
 			try {
 				if (runtime.options.transport.isClosed()) return;
 				runtime.options.transport.send({ type: "notice", level: "warning", text, textEn });
-			} catch {}
+			} catch {
+				// best-effort notice: a failed send must never break the caller
+			}
 		},
 	});
 
@@ -192,6 +197,7 @@ export function createSubagentRuntime(options: SubagentRuntimeOptions): Subagent
 		const modelKey = modelKeyOf(opened?.session.model);
 		const model = modelKey ? `${modelKey.provider}/${modelKey.id}` : undefined;
 		const thinkingLevel = opened?.session.thinkingLevel;
+		const messages = opened?.session.messages ?? [];
 		return {
 			convId: conv.id,
 			type: record?.type ?? "general",
@@ -199,7 +205,7 @@ export function createSubagentRuntime(options: SubagentRuntimeOptions): Subagent
 			prompt: record?.prompt ?? conv.meta.title,
 			state: toWireState(record?.state),
 			streaming: conv.phase === "running",
-			messageCount: opened?.session.messages?.length ?? 0,
+			messageCount: messages.length,
 			output: opened?.session.getLastAssistantText?.() ?? "",
 			parentId: record?.parentId || conv.meta.parentId || undefined,
 			// 「已落盘」= 这条对话有转录（`ephemeral` 是存储事实的唯一所有者）。
@@ -207,6 +213,11 @@ export function createSubagentRuntime(options: SubagentRuntimeOptions): Subagent
 			persisted: !conv.ephemeral,
 			...(model ? { model } : {}),
 			...(thinkingLevel ? { thinkingLevel } : {}),
+			// No activity floor on the pi path: this registry has no `updatedAt`
+			// (only startedAt/settledAt), so the surface derives from message
+			// timestamps only — unlike universal, whose `conv.updatedAt` is
+			// touched per sink event. Semantics: see `deriveSubagentActivity`.
+			...deriveSubagentActivity(messages),
 			...(record?.error ? { error: record.error } : {}),
 		};
 	};

@@ -205,6 +205,7 @@ import {
 import type { SettleWakeReason } from "../subagent-settle.js";
 import { createSubagentNotices, shouldAutoNotify, type SubagentNotices } from "../subagent-notices.js";
 import { contextUsagePercent, type ContextWindowSource } from "../core/runtime/context-usage-percent.js";
+import { deriveSubagentActivity } from "../core/runtime/subagent-activity.js";
 import { THINKING_LEVELS, clampThinkingLevelToSupported } from "../core/runtime/thinking-levels.js";
 import { delegateNoticeText } from "../core/runtime/delegate-mode.js";
 import { delegateCompletionNotice, dispatchToDelegate } from "./delegate-dispatch.js";
@@ -5692,6 +5693,8 @@ export class UniversalSession implements DispatchSession {
 			error: conv.subagentError,
 			canceled: conv.subagentCanceled,
 			messageCount: conv.messages.length,
+			// #1199 activity: conv.updatedAt is touched on every sink event, so it can be fresher than the last message timestamp.
+			...deriveSubagentActivity(conv.messages, conv.updatedAt),
 			model: conv.subagentModel,
 			output,
 			parentId: conv.subagentParentId,

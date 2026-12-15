@@ -12,6 +12,7 @@ import {
 } from "./subagent-spawn-request.js";
 
 export type { NormalizedSpawnSpec, SubagentSpawnRequest } from "./subagent-spawn-request.js";
+import { formatSubagentRunningActivity, type SubagentActivity } from "./subagent-activity.js";
 import {
 	evidenceVerdictLabel,
 	formatEvidenceSummary,
@@ -87,7 +88,7 @@ export function isSubagentTerminal(r: SubagentSnapshot | undefined): boolean {
 	return !!r && !r.streaming && (!r.taskPending || !!r.error || !!r.canceled);
 }
 
-export interface SubagentSnapshot {
+export interface SubagentSnapshot extends SubagentActivity {
 	convId: string;
 	executionId?: string;
 	parentExecutionId?: string;
@@ -977,13 +978,13 @@ export function makeSubagentTool(
 						const runningId = shortId(r.convId);
 						const runningOutput = r.output || (getLang() === "zh" ? "（暂无输出）" : "(no output yet)");
 						return text(
-							pick(
+							`${pick(
 								getLang(),
 								`子代理 ${runningId}（${r.type}${modelTag}）仍在运行（状态 ${r.state}）。\n当前输出：\n${runningOutput}`,
 								`Subagent ${runningId} (${r.type}${modelTag}) is still running (state ${r.state}).\nCurrent output:\n${runningOutput}`,
 								"subagents.get.running",
 								{ runningId, "r.type": r.type, modelTag, "r.state": r.state, runningOutput },
-							),
+							)}${formatSubagentRunningActivity(r, getLang())}`,
 							r,
 						);
 					}

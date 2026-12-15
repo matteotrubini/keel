@@ -232,6 +232,8 @@
 
 一次调用可以扇出：`spawn` 的 `tasks[]` 一次派多个，先整批校验（prompt、key 形状与唯一性、模板可用、思考档位、隔离模式）再启动，一个不合法就一个都不启动；单批上限 `SUBAGENT_FANOUT_MAX = 16`，启动并发窗口 4（不与并发上限抢名额）。每个 task 可带 `key`（字母数字与 `_.-`，≤40），工具把 `key → 运行身份` 记在**本对话工具实例**的有界表（256 项）里，`wait_all / get_result / steer / stop` 的 `runIds` 接受 key 或真实 id。`steer` 回执区分 `delivered`（送进当前回合）/ `queued`（门关着，已挂起，门一开必定开新一轮）/ `restarted`（本来空闲，同会话开新一轮）/ `missed`（没有可投递通道），父代理不必猜。
 
+`get_result` 的运行分支还带两行活动面（#1199，`server/core/runtime/subagent-activity.ts` 单源，两个引擎的快照生产者共用）：最近活动时间（ISO +「N 秒前」，只报事实、无停滞裁定）与当前未回结果的工具名（元数据-only，工具参数/输出绝不进入派生）。未回调用的匹配不另写一份——直接复用 `dangling-tools.ts` 的 `findDanglingToolCalls` 最后一个元素，因此 `stopReason` 为 `error`/`aborted` 的回合不报当前工具，与转录修复同一语义。两个引擎的下限来源不同、这是刻意的不对称：通用/ACP 路径把 `conv.updatedAt`（每个 sink 事件都触碰）作为活动下限传入，所以空转录也能报最近活动；pi 路径没有下限——它的注册表没有 `updatedAt`（只有 `startedAt`/`settledAt`），只能取转录里最后一条消息的时间戳。后果是 pi 侧在长时间流式输出或长工具调用期间没有新消息产生，这个数字会读起来像空闲，但它只是「最后一条消息的时刻」，不是健康裁定，父代理不得据此判停滞。`currentTool` 在渲染与派生处都压成单行有界长度（ACP 原生子会话的名可能回落到引擎标题文本），越界时间戳（>8.64e15）一律忽略而非抛错。守卫：`tests/unit/subagents.test.ts`（派生/下限/边界/渲染）、`tests/unit/core-app-subagent-runtime.test.ts` 与 `tests/unit/universal-subagents.test.ts`（两个生产者各自把活动面写进快照）。
+
 并发与深度挡不住累计成本，所以加了第三道闸：`server/subagent-budget.ts` 按**运行树根**（沿 parent 走到最顶层会话的稳定执行身份）累计派发次数，默认 64（`KEEL_SUBAGENT_MAX_SPAWNS_PER_RUN`，`0` 关闭）。预留在启动路径同步完成，失败退还，运行树根移出时 `forget`。子代理用量（`getSessionStats().tokens`）进快照的 `usage`，在列表与等待结果里以 `输入↓输出↑` 呈现，配合上下文软上限一起看成本。
 
 ## 运行账本与重启续跑

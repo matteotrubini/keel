@@ -223,6 +223,33 @@ describe("app · 子代理派发的运行态", () => {
 		expect(persisted.subagents.registry.list()).toHaveLength(1);
 	});
 
+	it("pi 快照携带活动面：snapshotOf 从会话消息导出 lastActivityAt 与 currentTool (#1201 review)", async () => {
+		const { tool, childSession, subagents } = makeSpawn();
+		const session = childSession as unknown as Record<string, unknown>;
+		session.messages = [
+			{ role: "user", timestamp: 1_700_000_000_000, content: [{ type: "text", text: "干活" }] },
+			{
+				role: "assistant",
+				timestamp: 1_700_000_001_000,
+				content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "secret" } }],
+			},
+		];
+		session.getLastAssistantText = () => "";
+		await tool.execute("t1", { action: "spawn", prompt: "干活" }, undefined, undefined, { cwd: "/work" });
+		const runId = subagents.registry.list()[0]?.id;
+		if (!runId) throw new Error("spawn did not register a run");
+		const result = (await tool.execute("t2", { action: "get_result", runId }, undefined, undefined, {
+			cwd: "/work",
+		})) as { content: { text: string }[]; details: { lastActivityAt?: number; currentTool?: string } };
+		// pi producer wiring: activity flows into the snapshot (details = the
+		// SubagentSnapshot snapshotOf produced). The fake conversation never
+		// begins a turn, so get_result renders its done branch; the running-
+		// branch rendering of these fields is covered in subagents.test.ts.
+		expect(result.details.lastActivityAt).toBe(1_700_000_001_000);
+		expect(result.details.currentTool).toBe("bash");
+		expect(JSON.stringify(result.details)).not.toContain("secret");
+	});
+
 	it("派发意图不被静默改写：spawn 的 `persist: false` 与缺省同口径", async () => {
 		const s = makeSpawn();
 		await s.tool.execute("t1", { action: "spawn", prompt: "干活", persist: false }, undefined, undefined, {
@@ -405,7 +432,7 @@ describe("app · 子代理派发的运行态", () => {
 			sessions: sessions as unknown as SessionRegistry,
 			now: () => 1000,
 		});
-		const tool = subagents.toolFor("parent") as {
+		const tool = subagents.toolFor("parent") as unknown as {
 			execute: (
 				id: string,
 				params: Record<string, unknown>,
@@ -518,7 +545,7 @@ describe("#1128 · steer 空闲返工与回执 + resume 上下文", () => {
 				sessions: sessions as unknown as SessionRegistry,
 				now: () => 2000,
 			});
-			const tool = subagents.toolFor("parent") as {
+			const tool = subagents.toolFor("parent") as unknown as {
 				execute: (
 					id: string,
 					params: Record<string, unknown>,
@@ -601,7 +628,7 @@ describe("#1128 · steer 空闲返工与回执 + resume 上下文", () => {
 			sessions: sessions as unknown as SessionRegistry,
 			now: () => 1000,
 		});
-		const tool = subagents.toolFor("parent") as {
+		const tool = subagents.toolFor("parent") as unknown as {
 			execute: (
 				id: string,
 				params: Record<string, unknown>,
@@ -702,7 +729,7 @@ describe("#1128 · steer 空闲返工与回执 + resume 上下文", () => {
 				sessions: sessions as unknown as SessionRegistry,
 				now: () => 3000,
 			});
-			const tool = subagents.toolFor("parent") as {
+			const tool = subagents.toolFor("parent") as unknown as {
 				execute: (
 					id: string,
 					params: Record<string, unknown>,

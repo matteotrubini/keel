@@ -10,6 +10,7 @@ import {
 	type SubagentToolHost,
 } from "../../server/subagents.js";
 import { MAX_SUBAGENTS, getMaxSubagents } from "../../server/agent-formatters.js";
+import { deriveSubagentActivity, formatSubagentRunningActivity } from "../../server/core/runtime/subagent-activity.js";
 import { testSettleWaiter } from "../helpers/subagent-settle.js";
 
 function makeHostSpies() {
@@ -417,6 +418,198 @@ describe("subagents tools", () => {
 		)) as { content: { text: string }[] };
 		expect(result.content[0].text).toContain("error（报错）");
 		expect(result.content[0].text).toContain("400");
+	});
+
+	it("subagent action=get_result 运行中回执带出最近活动与当前工具（activity surface, #1199）", async () => {
+		const host = makeHostSpies();
+		(host.getSubagent as ReturnType<typeof vi.fn>).mockReturnValue({
+			convId: "sa-run-1",
+			type: "general",
+			title: "调研",
+			prompt: "",
+			state: "running",
+			streaming: true,
+			messageCount: 3,
+			output: "",
+			lastActivityAt: 1_700_000_000_000,
+			currentTool: "bash",
+		});
+		const [en] = makeSubagentTools(host, () => "en");
+		const enResult = (await en.execute!(
+			"t1",
+			{ action: "get_result", runId: "sa-run-1" } as never,
+			undefined,
+			undefined,
+			{} as never,
+		)) as { content: { text: string }[] };
+		expect(enResult.content[0].text).toContain("(no output yet)");
+		expect(enResult.content[0].text).toContain("Last activity:");
+		expect(enResult.content[0].text).toContain(new Date(1_700_000_000_000).toISOString());
+		expect(enResult.content[0].text).toMatch(/\(\d+s ago\)/);
+		expect(enResult.content[0].text).toContain("Current tool: bash");
+		// PART 1 scope guard: activity metadata only, no terminal stall verdict.
+		expect(enResult.content[0].text.toLowerCase()).not.toContain("stall");
+
+		const [zh] = makeSubagentTools(host, () => "zh");
+		const zhResult = (await zh.execute!(
+			"t1",
+			{ action: "get_result", runId: "sa-run-1" } as never,
+			undefined,
+			undefined,
+			{} as never,
+		)) as { content: { text: string }[] };
+		expect(zhResult.content[0].text).toContain("最近活动");
+		expect(zhResult.content[0].text).toContain("当前工具：bash");
+	});
+
+	it("subagent action=get_result 运行中快照没有活动元数据时不渲染活动行", async () => {
+		const host = makeHostSpies();
+		(host.getSubagent as ReturnType<typeof vi.fn>).mockReturnValue({
+			convId: "sa-run-2",
+			type: "general",
+			title: "调研",
+			prompt: "",
+			state: "running",
+			streaming: true,
+			messageCount: 1,
+			output: "",
+		});
+		const [subagent] = makeSubagentTools(host, () => "en");
+		const result = (await subagent.execute!(
+			"t1",
+			{ action: "get_result", runId: "sa-run-2" } as never,
+			undefined,
+			undefined,
+			{} as never,
+		)) as { content: { text: string }[] };
+		expect(result.content[0].text).toContain("(no output yet)");
+		expect(result.content[0].text).not.toContain("Last activity:");
+		expect(result.content[0].text).not.toContain("Current tool:");
+	});
+
+	// #1199 PART 1: derivation is metadata-only (timestamps + tool names, never arguments/output).
+	it("deriveSubagentActivity 从转录尾部取最近活动时间与未回结果的工具调用", () => {
+		const messages = [
+			{ role: "user", timestamp: 1_700_000_000_000, content: [{ type: "text", text: "go" }] },
+			{
+				role: "assistant",
+				timestamp: 1_700_000_001_000,
+				content: [{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "secret-path" } }],
+			},
+			{ role: "toolResult", toolCallId: "call-1", timestamp: 1_700_000_002_000, content: [] },
+			{
+				role: "assistant",
+				timestamp: 1_700_000_003_000,
+				content: [{ type: "toolCall", id: "call-2", name: "bash", arguments: { command: "secret-cmd" } }],
+			},
+		];
+		const activity = deriveSubagentActivity(messages);
+		expect(activity.lastActivityAt).toBe(1_700_000_003_000);
+		expect(activity.currentTool).toBe("bash");
+		// Metadata only: tool arguments must never leak through the derivation.
+		expect(JSON.stringify(activity)).not.toContain("secret");
+
+		const settled = deriveSubagentActivity([
+			...messages,
+			{ role: "toolResult", toolCallId: "call-2", timestamp: 1_700_000_004_000, content: [] },
+		]);
+		expect(settled.currentTool).toBeUndefined();
+		expect(settled.lastActivityAt).toBe(1_700_000_004_000);
+
+		expect(deriveSubagentActivity([])).toEqual({});
+		expect(deriveSubagentActivity([{ role: "user", content: [] }])).toEqual({});
+	});
+
+	it("deriveSubagentActivity floor 分支：下限高于消息时间戳时取下限，低于时不压低，且空转录只剩floor (#1201 review)", () => {
+		const messages = [
+			{ role: "user", timestamp: 1_700_000_000_000, content: [] },
+			{
+				role: "assistant",
+				timestamp: 1_700_000_001_000,
+				content: [{ type: "toolCall", id: "call-1", name: "bash" }],
+			},
+		];
+		// floor above the last message timestamp wins (universal/ACP conv.updatedAt path)
+		expect(deriveSubagentActivity(messages, 1_700_000_009_000).lastActivityAt).toBe(1_700_000_009_000);
+		// floor below it never lowers the reported timestamp
+		expect(deriveSubagentActivity(messages, 1_700_000_000_000).lastActivityAt).toBe(1_700_000_001_000);
+		// floor-only: empty transcript still reports the floor
+		expect(deriveSubagentActivity([], 1_700_000_009_000)).toEqual({ lastActivityAt: 1_700_000_009_000 });
+		// out-of-range floor/timestamps are ignored rather than crashing formatting later
+		expect(deriveSubagentActivity([], 8_640_000_000_000_001)).toEqual({});
+		expect(deriveSubagentActivity([{ role: "user", timestamp: 8_640_000_000_000_001, content: [] }])).toEqual({});
+	});
+
+	it("deriveSubagentActivity 复用 dangling 单源：error/aborted 回合的未回调用不报为 currentTool (#1201 review)", () => {
+		for (const stopReason of ["error", "aborted"]) {
+			const activity = deriveSubagentActivity([
+				{
+					role: "assistant",
+					stopReason,
+					timestamp: 1_700_000_001_000,
+					content: [{ type: "toolCall", id: "call-x", name: "bash" }],
+				},
+			]);
+			expect(activity.currentTool).toBeUndefined();
+		}
+	});
+
+	it("deriveSubagentActivity 正常 stopReason 的未回调用仍报为 currentTool（正向对照，#1201 review）", () => {
+		for (const stopReason of ["end", "toolUse"]) {
+			const activity = deriveSubagentActivity([
+				{
+					role: "assistant",
+					stopReason,
+					timestamp: 1_700_000_001_000,
+					content: [{ type: "toolCall", id: "call-x", name: "bash" }],
+				},
+			]);
+			expect(activity.currentTool).toBe("bash");
+		}
+	});
+
+	it("deriveSubagentActivity 解包 pi SDK entry 形状（{ message: … }）取时间戳与未回调用（#1201 review）", () => {
+		const activity = deriveSubagentActivity([
+			{
+				message: {
+					role: "assistant",
+					timestamp: 1_700_000_001_000,
+					content: [{ type: "toolCall", id: "call-wrapped", name: "bash" }],
+				},
+			},
+		]);
+		expect(activity.currentTool).toBe("bash");
+		expect(activity.lastActivityAt).toBe(1_700_000_001_000);
+	});
+
+	it("derive/format 接受恰达上界的时间戳 8_640_000_000_000_000（#1201 review）", () => {
+		const atMax = 8_640_000_000_000_000;
+		// derive: exact-boundary message timestamp and floor are usable (<=, not <)
+		expect(deriveSubagentActivity([{ role: "user", timestamp: atMax, content: [] }]).lastActivityAt).toBe(atMax);
+		expect(deriveSubagentActivity([], atMax)).toEqual({ lastActivityAt: atMax });
+		// format: exact-boundary timestamp renders instead of ""
+		const rendered = formatSubagentRunningActivity({ lastActivityAt: atMax }, "en", atMax);
+		expect(rendered).toContain(new Date(atMax).toISOString());
+		expect(rendered).toContain("(0s ago)");
+	});
+
+	it("formatSubagentRunningActivity 边界：未来/越界时间戳不抛、currentTool 单行有界、undefined 入参安全 (#1201 review)", () => {
+		// clock skew: a future timestamp clamps idle to 0 instead of going negative
+		const future = formatSubagentRunningActivity({ lastActivityAt: 1_700_000_010_000 }, "en", 1_700_000_000_000);
+		expect(future).toContain("(0s ago)");
+		// out-of-range finite timestamps render nothing (no RangeError from toISOString)
+		expect(formatSubagentRunningActivity({ lastActivityAt: 8_640_000_000_000_001 }, "en")).toBe("");
+		expect(formatSubagentRunningActivity({ lastActivityAt: Number.MAX_SAFE_INTEGER }, "en")).toBe("");
+		// defensive default: an explicit undefined snapshot renders nothing
+		expect(formatSubagentRunningActivity(undefined as never, "en")).toBe("");
+		// ACP title-fallback text is flattened to one bounded line
+		const rendered = formatSubagentRunningActivity({ currentTool: `evil\ntool   ${"x".repeat(200)}` }, "en");
+		// non-vacuous: the tool line must actually be emitted before the clamp assertions below can discriminate
+		expect(rendered).toContain("Current tool: ");
+		expect(rendered).not.toContain("\ntool");
+		const toolLine = rendered.split("Current tool: ")[1] ?? "";
+		expect(toolLine.length).toBeLessThanOrEqual(80);
+		expect(toolLine).not.toContain("\n");
 	});
 
 	it.each(["get_result", "dismiss"])(

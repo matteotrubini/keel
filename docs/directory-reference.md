@@ -147,6 +147,7 @@ server/
 ├── load-tools-tool.ts      # 工具延迟加载入口（load_tools）：目录（名字 + 一行摘要）在系统提示词里，模型按需把参数 schema 拉进本对话
 ├── tool-prompts.ts         # bash / edit 工具模型可见文案（description/snippet/guidelines/参数 schema）的唯一事实源（多条执行路径共用）
 ├── subagents.ts            # 第一方子代理：唯一的 conversation 工具（spawn/get_result/steer/list/stop/templates/wait_all/handoff）+ 运行态快照
+├── subagent-activity.ts    # ★ 子代理活动面单源（#1199/#1201）：从转录派生 lastActivityAt/currentTool 并渲染 get_result 运行分支行；未回工具调用复用 dangling-tools 的 findDanglingToolCalls，不另写匹配器
 ├── subagent-notices.ts     # ★ 子代理完成通知单源（在 server/core/runtime）：渲染 / 400ms 合并 / 限速顺延有界 / 提交点在后 / shouldAutoNotify（pi 与通用引擎共用）
 ├── subagent-settlement.ts   # ★ 子代理终态收口单源（在 server/core/runtime/app）：注册表幂等 → 账本首个终态胜出 → 一 run 一条通知；complete / 回合结束 / stop / 派发失败都走它
 ├── delegation-brief.ts     # ★ 派单 brief 单源（在 server/core/runtime）：六段归一化 / 准入校验 / 提示词渲染，conversation 的 spawn 走 `brief` 参数

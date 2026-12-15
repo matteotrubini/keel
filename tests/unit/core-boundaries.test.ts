@@ -28,7 +28,10 @@ const MAX_CORE_FILE_LINES = 600;
 const LEGACY_LEAF_BUDGET: Record<string, number> = {
 	// 2026-12-09：#1155 把协议涨到 4043 未同步；#1171 又加 6 行 historyAvailable（压缩卡能否取折叠历史）。
 	"server/core/runtime/protocol.ts": 4049,
-	"server/core/runtime/subagents.ts": 2183,
+	// #1201 review: activity derivation moved to subagent-activity.ts and the
+	// test-only re-export dropped, so the leaf shrank 2183 → 2100 (this test's
+	// own split("\n").length count); budget follows the actual count.
+	"server/core/runtime/subagents.ts": 2100,
 	// P2 给 write/edit 注入远程工作区操作（+1 行）：仍是只许降，下一个改它的人请顺手压回去。
 	"server/core/runtime/tool-guards.ts": 920,
 	"server/core/runtime/hashline-engine.ts": 876,

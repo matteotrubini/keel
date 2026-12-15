@@ -100,7 +100,9 @@ describe("通用底座（Universal Base）子代理（Subagent）体系单测", 
 		if (existsSync(tempDir)) {
 			try {
 				rmSync(tempDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
-			} catch {}
+			} catch {
+				// best-effort temp cleanup in test teardown
+			}
 		}
 	});
 
@@ -130,6 +132,26 @@ describe("通用底座（Universal Base）子代理（Subagent）体系单测", 
 		const finalSnap = session.subagentHost.getSubagent(convId);
 		expect(finalSnap?.state).toBe("done");
 		expect(finalSnap?.streaming).toBe(false);
+	});
+
+	it("2b. universal 快照携带活动面：subagentToSnapshot 以 conv.updatedAt 为下限导出 lastActivityAt/currentTool (#1201 review)", async () => {
+		const { convId } = await session.spawnSubagent("活动面任务", "general", tempDir);
+		await session.waitSubagents(5, [convId]);
+		const child = (session as any).conversations.get(convId) as UniversalConversation;
+		child.messages = [
+			{
+				id: "m-activity-1",
+				role: "assistant",
+				timestamp: 1_700_000_001_000,
+				content: [{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "secret-path" } } as never],
+			},
+		];
+		// updatedAt is touched on every sink event, so it can be fresher than any message timestamp
+		child.updatedAt = 1_700_000_009_000;
+		const snap = await session.getSubagentResult(convId);
+		expect(snap.lastActivityAt).toBe(1_700_000_009_000);
+		expect(snap.currentTool).toBe("read");
+		expect(JSON.stringify(snap)).not.toContain("secret-path");
 	});
 
 	it("3. listSubagents：能够按作用域过滤子代理列表", async () => {

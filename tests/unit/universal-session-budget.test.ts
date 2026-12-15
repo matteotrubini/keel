@@ -79,8 +79,11 @@ const SESSION = join(ROOT, "server", "universal", "universal-session.ts");
  *
  * 2026-12-15：新增的删消息能力（+50）与回滚的编排搬到 `transcript-edits.ts`，四个「改写转录」的
  * 尾巴（删 / 回滚 / 固化 / 分叉）收成一处 `settleTranscript`；能力本身刚好被搬迁抵掉，5989 → 5985。
+ * 2026-12-15：#1199 活动面（+3），5985 → 5988。派生与渲染本体在
+ * `server/core/runtime/subagent-activity.ts`；本文件只多一条 import 与快照里的一行展开
+ * （`conv.updatedAt` 作为下限传入），没有把派生逻辑留在派发器里。
  */
-const BUDGET = 5985;
+const BUDGET = 5988;
 
 function lines(path: string): number {
 	// 与 `wc -l` 同口径（只数换行），文档里的基线数字才对得上。
