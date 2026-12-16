@@ -1,4 +1,7 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { makeTestTmpDir } from "../helpers/tmp.js";
 import {
 	collectSubagentDescendantIds,
 	computeWaitCapMs,
@@ -123,6 +126,7 @@ describe("subagents tools", () => {
 	it("subagent action=spawn 透传 prompt/type/cwd/template/model 给 host", async () => {
 		const host = makeHostSpies();
 		const [subagent] = makeSubagentTools(host, () => "zh");
+		const otherTree = await makeTestTmpDir("subagent-cwd-other");
 		const ctx = { cwd: "/root/proj" } as never;
 		const result = (await subagent.execute!(
 			"t1",
@@ -131,7 +135,7 @@ describe("subagents tools", () => {
 				prompt: "调研",
 				type: "explore",
 				template: "reviewer",
-				cwd: "/other",
+				cwd: otherTree,
 				model: "anthropic/claude-opus-4-5",
 			} as never,
 			undefined,
@@ -141,7 +145,7 @@ describe("subagents tools", () => {
 		expect(host.spawnSubagent).toHaveBeenCalledWith(
 			"调研",
 			"explore",
-			"/other",
+			otherTree,
 			"reviewer",
 			"anthropic/claude-opus-4-5",
 			undefined,
@@ -183,6 +187,118 @@ describe("subagents tools", () => {
 			undefined,
 			undefined,
 		);
+	});
+
+	it("spawn 的相对 cwd 按父对话 ctx.cwd 解析后交给 host（#1200b）", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const root = await makeTestTmpDir("subagent-cwd-relative");
+		const proj = join(root, "proj");
+		const sibling = join(root, "sibling-tree");
+		mkdirSync(proj, { recursive: true });
+		mkdirSync(sibling, { recursive: true });
+		await tool.execute!("t1", { action: "spawn", prompt: "p", cwd: "../sibling-tree" } as never, undefined, undefined, {
+			cwd: proj,
+		} as never);
+		const spawn = host.spawnSubagent as unknown as ReturnType<typeof vi.fn>;
+		expect(spawn).toHaveBeenCalledTimes(1);
+		expect(spawn.mock.calls[0][2]).toBe(resolve(proj, "../sibling-tree"));
+	});
+
+	it("spawn 的空白 cwd 直接驳回、不启动子代理（#1200b）", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const result = (await tool.execute!(
+			"t1",
+			{ action: "spawn", prompt: "p", cwd: "   " } as never,
+			undefined,
+			undefined,
+			{ cwd: "/root/proj" } as never,
+		)) as { content: { text: string }[] };
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("empty cwd");
+	});
+
+	it("spawn 的相对 cwd 不存在时驳回并点名请求与生效路径、host 不被调用（#1200c，在 ctx 内）", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const root = await makeTestTmpDir("subagent-cwd-missing-inside");
+		const proj = join(root, "proj");
+		mkdirSync(proj, { recursive: true });
+		const result = (await tool.execute!(
+			"t1",
+			{ action: "spawn", prompt: "p", cwd: "no-such-dir" } as never,
+			undefined,
+			undefined,
+			{ cwd: proj } as never,
+		)) as { content: { text: string }[] };
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("no-such-dir");
+		expect(result.content[0].text).toContain(resolve(proj, "no-such-dir"));
+	});
+
+	it("spawn 的绝对 cwd 不存在时同样驳回（#1200c，在 ctx 外）", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const root = await makeTestTmpDir("subagent-cwd-missing-outside");
+		const missing = join(root, "outside-missing");
+		const result = (await tool.execute!(
+			"t1",
+			{ action: "spawn", prompt: "p", cwd: missing } as never,
+			undefined,
+			undefined,
+			{ cwd: join(root, "proj") } as never,
+		)) as { content: { text: string }[] };
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain(missing);
+	});
+
+	it("spawn 的 cwd 指向普通文件时驳回（#1200c，不是目录）", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const root = await makeTestTmpDir("subagent-cwd-file");
+		const file = join(root, "plain-file");
+		writeFileSync(file, "x");
+		const result = (await tool.execute!(
+			"t1",
+			{ action: "spawn", prompt: "p", cwd: file } as never,
+			undefined,
+			undefined,
+			{ cwd: root } as never,
+		)) as { content: { text: string }[] };
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain(file);
+	});
+
+	it("spawn 相对 cwd 且 ctx 缺失（undefined 同 #1111）时以 cwd 回执拒绝、不抛错、host 不被调用", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const result = (await tool.execute!(
+			"t1",
+			{ action: "spawn", prompt: "p", cwd: "relative-tree" } as never,
+			undefined,
+			undefined,
+			undefined as never,
+		)) as { content: { text: string }[] };
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("cwd");
+		expect(result.content[0].text).toContain("relative-tree");
+		expect(result.content[0].text).toContain("unavailable");
+	});
+
+	it("spawn 省略 cwd 且 ctx 缺失时同样以 cwd 回执拒绝、不抛错、host 不被调用", async () => {
+		const host = makeHostSpies();
+		const tool = makeSubagentTool(host, () => "en");
+		const result = (await tool.execute!(
+			"t1",
+			{ action: "spawn", prompt: "p" } as never,
+			undefined,
+			undefined,
+			undefined as never,
+		)) as { content: { text: string }[] };
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.content[0].text).toContain("cwd");
+		expect(result.content[0].text).toContain("unavailable");
 	});
 
 	it("subagent action=spawn 支持 persist=true 创建普通持久化对话", async () => {

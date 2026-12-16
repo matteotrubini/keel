@@ -1,4 +1,7 @@
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTestTmpDir } from "../helpers/tmp.js";
 import {
 	makeSubagentTool,
 	SUBAGENT_FANOUT_MAX,
@@ -24,7 +27,7 @@ function snapshot(overrides: Partial<SubagentSnapshot> = {}): SubagentSnapshot {
 	};
 }
 
-function setup(options: { spawn?: (prompt: string) => Promise<string> } = {}) {
+function setup(options: { spawn?: (prompt: string) => Promise<string>; cwd?: string } = {}) {
 	const children = new Map<string, SubagentSnapshot>();
 	const host: SubagentToolHost = {
 		spawnSubagent: vi.fn(async (prompt: string) => {
@@ -50,7 +53,7 @@ function setup(options: { spawn?: (prompt: string) => Promise<string> } = {}) {
 		() => "parent",
 	);
 	const call = (params: unknown, signal?: AbortSignal) =>
-		tool.execute!("call", params as never, signal, undefined, { cwd: "." } as any);
+		tool.execute!("call", params as never, signal, undefined, { cwd: options.cwd ?? "." } as any);
 	return { host, tool, call, children };
 }
 
@@ -125,6 +128,64 @@ describe("conversation fan-out", () => {
 		const tasks = (result.details as any).tasks;
 		expect(tasks[0]).toMatchObject({ key: "a", ok: false });
 		expect(tasks[1]).toMatchObject({ key: "b", ok: true });
+	});
+
+	it("tasks[] 每项各自的 cwd 生效，相对项按 ctx.cwd 解析（#1200a/b）", async () => {
+		const root = await makeTestTmpDir("fanout-cwd");
+		const proj = join(root, "proj");
+		const treeA = join(root, "tree-a");
+		const treeB = join(root, "tree-b");
+		for (const dir of [proj, treeA, treeB]) mkdirSync(dir, { recursive: true });
+		const { call, host } = setup({ cwd: proj });
+		await call({
+			action: "spawn",
+			tasks: [
+				{ key: "a", prompt: "work a", cwd: treeA },
+				{ key: "b", prompt: "work b", cwd: "../tree-b" },
+			],
+		});
+		const spawn = host.spawnSubagent as unknown as ReturnType<typeof vi.fn>;
+		expect(spawn).toHaveBeenCalledTimes(2);
+		const byPrompt = new Map(spawn.mock.calls.map((c: unknown[]) => [c[0], c[2]]));
+		expect(byPrompt.get("work a")).toBe(treeA);
+		expect(byPrompt.get("work b")).toBe(resolve(proj, "../tree-b"));
+	});
+
+	it("tasks[] 未给单项 cwd 时回落顶层 cwd，相对值同样按 ctx.cwd 解析（#1200a）", async () => {
+		const root = await makeTestTmpDir("fanout-cwd-top");
+		const proj = join(root, "proj");
+		const shared = join(root, "shared");
+		mkdirSync(proj, { recursive: true });
+		mkdirSync(shared, { recursive: true });
+		const { call, host } = setup({ cwd: proj });
+		await call({ action: "spawn", cwd: "../shared", tasks: [{ key: "a", prompt: "work a" }] });
+		const spawn = host.spawnSubagent as unknown as ReturnType<typeof vi.fn>;
+		expect(spawn.mock.calls[0][2]).toBe(resolve(proj, "../shared"));
+	});
+
+	it("tasks[] 的 schema 暴露单项 cwd（#1200a）", async () => {
+		const { tool } = setup();
+		const params = tool.parameters as any;
+		expect(params.properties.tasks.items.properties.cwd).toMatchObject({ type: "string" });
+	});
+
+	it("tasks[] 任一项 cwd 不存在时整批驳回、一个都不启动（#1200c）", async () => {
+		const root = await makeTestTmpDir("fanout-cwd-missing");
+		const proj = join(root, "proj");
+		mkdirSync(proj, { recursive: true });
+		const { call, host } = setup({ cwd: proj });
+		const result = await call({
+			action: "spawn",
+			tasks: [
+				{ key: "a", prompt: "work a" },
+				{ key: "b", prompt: "work b", cwd: "missing-tree" },
+			],
+		});
+		expect(host.spawnSubagent).not.toHaveBeenCalled();
+		expect(result.details).toMatchObject({ status: "rejected" });
+		const problems = (result.details as any).problems.join("\n");
+		expect(problems).toContain("missing-tree");
+		expect(problems).toContain(resolve(proj, "missing-tree"));
 	});
 
 	it("key 可以在 wait_all / get_result 里代替 runId", async () => {

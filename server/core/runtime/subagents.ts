@@ -10,6 +10,7 @@ import {
 	type NormalizedSpawnSpec,
 	type SubagentSpawnRequest,
 } from "./subagent-spawn-request.js";
+import { resolveLaunchCwd } from "./launch-cwd.js";
 
 export type { NormalizedSpawnSpec, SubagentSpawnRequest } from "./subagent-spawn-request.js";
 import {
@@ -500,6 +501,7 @@ export function makeSubagentTool(
 						isolation: Type.Optional(Type.String({ enum: ["worktree", "none"] })),
 						persist: Type.Optional(Type.Boolean()),
 						notifyOnDone: Type.Optional(Type.Unsafe<boolean | "manual">({ type: ["boolean", "string"] })),
+						cwd: Type.Optional(Type.String()),
 					}),
 				),
 			),
@@ -711,6 +713,7 @@ export function makeSubagentTool(
 									model: p.model,
 									thinking: p.thinking,
 									isolation: p.isolation,
+									cwd: p.cwd,
 									persist: p.persist,
 									notifyOnDone: p.notifyOnDone,
 								},
@@ -751,6 +754,19 @@ export function makeSubagentTool(
 							return;
 						}
 						if (key) usedKeys.add(key);
+						// 启动目录在整批校验期解析+验真（#1200）：坏 cwd 整批驳回、不启动任何一个；
+						// 解析结果回写 spec.cwd，启动点只消费生效路径。单项显式值优先于顶层 p.cwd 回落。
+						const launchCwd = resolveLaunchCwd({
+							requested: normalized.spec.cwd ?? p.cwd,
+							ctxCwd: ctx?.cwd,
+							lang: getLang(),
+							label: key ? `[${key}]` : `[task ${index + 1}]`,
+						});
+						if ("error" in launchCwd) {
+							problems.push(launchCwd.error);
+							return;
+						}
+						normalized.spec.cwd = launchCwd.cwd;
 						prepared.push(normalized.spec);
 					});
 					if (problems.length > 0) {
@@ -767,7 +783,7 @@ export function makeSubagentTool(
 					}
 					if (batchTasks) {
 						const results = await mapLimited(prepared, SPAWN_FANOUT_CONCURRENCY, (spec) =>
-							spawnSpec(spec, p.cwd ?? ctx.cwd, signal),
+							spawnSpec(spec, (spec.cwd ?? ctx?.cwd) as string, signal),
 						);
 						const lines = results.map((result, index) => {
 							const spec = prepared[index]!;
@@ -835,7 +851,7 @@ export function makeSubagentTool(
 						] = [
 							single.prompt,
 							subagentType,
-							p.cwd ?? ctx.cwd,
+							single.cwd ?? ctx?.cwd,
 							templateName,
 							single.model,
 							selfIdOf(),

@@ -21,6 +21,8 @@ export interface SubagentSpawnRequest {
 	model?: string;
 	thinking?: string;
 	isolation?: string;
+	/** 单项启动目录（扇出时每项一份）：原样保留(含空白)，归一化/校验在 launch-cwd.ts。 */
+	cwd?: string;
 	persist?: boolean;
 	notifyOnDone?: boolean | "manual";
 }
@@ -33,6 +35,8 @@ export interface NormalizedSpawnSpec {
 	model?: string;
 	thinking?: string;
 	isolationMode?: "worktree" | "none";
+	/** 原样透传的显式 cwd；工具边解析后回写生效路径（见 subagents.ts）。 */
+	cwd?: string;
 	persist?: boolean;
 	notifyOnDone?: boolean | "manual";
 }
@@ -141,6 +145,7 @@ export function createSpawnRequestNormalizer(
 				model,
 				thinking,
 				isolationMode: rawIsolation === "worktree" || rawIsolation === "none" ? rawIsolation : undefined,
+				cwd: typeof request.cwd === "string" ? request.cwd : undefined,
 				persist: request.persist,
 				notifyOnDone,
 			},
